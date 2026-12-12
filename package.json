@@ -20,7 +20,13 @@
     "deps:check": "depcruise --config packages/tooling/dependency-cruiser.cjs apps packages",
     "db:up": "docker compose -f deploy/compose/compose.yaml --env-file .env up -d --wait postgres",
     "db:down": "docker compose -f deploy/compose/compose.yaml --env-file .env down",
-    "db:psql": "docker compose -f deploy/compose/compose.yaml --env-file .env exec postgres sh -c 'psql -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\"'"
+    "db:psql": "docker compose -f deploy/compose/compose.yaml --env-file .env exec postgres sh -c 'psql -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\"'",
+    "db:migrate": "pnpm -C packages/db migrate",
+    "db:migrate:dev": "pnpm -C packages/db migrate:dev",
+    "db:status": "pnpm -C packages/db status",
+    "db:check": "pnpm -C packages/db check",
+    "test:db": "pnpm -C packages/db test:db",
+    "generate": "turbo run generate"
   },
   "devDependencies": {
     "@idp/tooling": "workspace:*",

@@ -44,7 +44,7 @@ The project is public on GitHub and will be written up on Medium, so **everythin
 
 ## Repository layout
 
-Folders still holding only a placeholder README name the milestone that fills them. Filled so far: `packages/{tooling,config,logger}`, `deploy/compose` (Postgres only), `.github/workflows/ci-platform.yml`, `scripts/` (M0.2).
+Folders still holding only a placeholder README name the milestone that fills them. Filled so far: `packages/{tooling,config,logger,db}`, `deploy/compose` (Postgres only), `.github/workflows/ci-platform.yml`, `scripts/` (M0.2).
 
 ```
 apps/                web, api, worker, tf-runner                          (M1.3–M1.6, Phase 3)
@@ -109,7 +109,7 @@ contracts, config, logger, tooling → nothing
 - Schemas: `identity` (users), `inventory` (aws_accounts, servers, catalog_options), `apps` (applications, repositories, environments, spec_revisions), `audit` (events), `events` (outbox).
 - Foreign keys **only inside a module**; cross-module references are plain ID columns.
 - The DB enforces: unique `(server_id, port)`, `(server_id, deploy_path)`, `(domain)`; append-only `audit.events` (trigger rejects UPDATE/DELETE/TRUNCATE); CHECKs on app name, port 1024–65535, memory > 0, deploy path `^/var/www/idp/[a-z0-9-]{3,40}$`, and 12-digit account IDs.
-- The first migration (`20261122000000_init`) was **hand-written to mirror Prisma's output**. New migrations: edit `schema.prisma`, then `pnpm db:migrate:dev --name <change>`. Triggers and CHECKs go in migration SQL (Prisma's diff ignores them).
+- The baseline migration is `20261212000000_init` (Prisma's generated SQL plus a hand-written section at the end with every CHECK and the audit trigger). New migrations: edit `schema.prisma`, then `pnpm db:migrate:dev --name <change>`. Triggers and CHECKs go in migration SQL (Prisma's diff ignores them).
 
 ## Commands (repo root, macOS Terminal)
 
@@ -161,7 +161,7 @@ The sections above describe the **target** design; no platform code exists yet. 
 | M0.1 Architecture doc + repo scaffold | ✅ delivered 2026-12-12 (commit 5e507cd, pushed to vaibhav208/node-idp); **user to review** ARCHITECTURE.md (Reconstructed D-numbers) and confirm |
 | M0.2 Mac toolchain (`setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh`, `scripts/Brewfile`, `scripts/lib/common.sh`) | ✅ 2026-12-12: `verify-prereqs.sh` passes on the Mac (all tools, `.env`, AWS identity, EC2, gh); shellcheck clean; user to confirm |
 | M1.1 Monorepo foundation | ✅ 2026-12-12: `pnpm install && pnpm check` green (13 unit tests), layering rules proven with planted violations, `pnpm db:up` (Postgres 18.7, 127.0.0.1, `uuidv7()` works), actionlint + shellcheck clean; **CI green on GitHub** (run 48969210450, commit 6aff080; runner shellcheck 0.9.0); user to confirm |
-| M1.2 DB schema | next |
+| M1.2 DB schema | ✅ 2026-12-12: 10 tables in 5 schemas, CHECKs + append-only audit trigger, `db:migrate/status/check` (exit 2 on drift, proven), 36 DB tests + 3 unit tests green, CI job `db` with a Postgres service added (simulated locally, not yet run on GitHub); user to confirm |
 | M0.3 Shared AWS infra · M0.4a–c servers, ALB, OIDC deploy | planned (needs A1; M0.4b needs **D23**) |
 | M1.3–M1.8 API, web, OAuth, worker, observability, pipeline engine | planned |
 | Phases 2–9 | planned, see `PROJECT_STEPS.md` (Phase 9 = host the IDP on EC2, D26) |
@@ -175,7 +175,7 @@ The sections above describe the **target** design; no platform code exists yet. 
 ### Next steps, in order
 
 1. User: confirm M0.1 (review the Reconstructed D-numbers, pick a licence) and M0.2; add MFA to the IAM user and a budget alert.
-2. M1.2 DB schema (after the user confirms M1.1).
+2. M1.3 Fastify API (after the user confirms M1.2), or M0.3 shared AWS infrastructure.
 3. M0.3 shared AWS infrastructure (the account is active now, so it can come earlier if wanted).
 4. Commits are made locally; the user pushes.
 
@@ -185,3 +185,5 @@ The sections above describe the **target** design; no platform code exists yet. 
 - Shell variables override `.env` values: an exported `AWS_ACCESS_KEY_ID` in the shell wins over the one in `.env`.
 - Keep `.gitignore` exceptions in mind: `terraform/.gitignore` ignores `*.tfvars.json` except `per-server/*/examples/*.tfvars.json`.
 - Turborepo prints a telemetry notice; opt out with `pnpm exec turbo telemetry disable` if wanted.
+- Root db scripts call `pnpm -C packages/db <script>`: `pnpm --filter` turns every failure into exit 1, which would hide `db:check`'s exit 2.
+- `ON DELETE RESTRICT` violations are SQLSTATE 23001 (`restrict_violation`), not 23503.

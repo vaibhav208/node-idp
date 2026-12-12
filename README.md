@@ -31,6 +31,7 @@ bash scripts/init-secrets.sh    # fills empty generated secrets in .env (never p
 bash scripts/verify-prereqs.sh  # checks tools, .env and AWS access (refuses root keys)
 pnpm install && pnpm check      # format, lint, typecheck, unit tests, dependency rules
 pnpm db:up                      # local Postgres 18 on 127.0.0.1 (Docker running)
+pnpm db:migrate && pnpm test:db # apply migrations; database integration tests
 # M0.3: cd terraform && terraform init && terraform plan && terraform apply
 ```
 

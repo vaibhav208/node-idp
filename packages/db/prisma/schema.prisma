@@ -1,0 +1,217 @@
+// IDP database. One Postgres schema per module; foreign keys only inside a
+// module (cross-module references are plain UUID columns). IDs are uuidv7().
+//
+// CHECK constraints and the audit trigger can't be expressed here: they are
+// hand-written at the end of the migration SQL (Prisma's diff ignores them).
+// See packages/db/README.md before changing this file.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["identity", "inventory", "apps", "audit", "events"]
+}
+
+// ---------------------------------------------------------------- identity
+
+model User {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  githubId    BigInt   @unique @map("github_id")
+  githubLogin String   @unique @map("github_login")
+  name        String?
+  /// admin | developer | viewer (CHECK)
+  role        String   @default("developer")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("users")
+  @@schema("identity")
+}
+
+// ---------------------------------------------------------------- inventory
+
+model AwsAccount {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// 12 digits (CHECK)
+  accountId String   @unique @map("account_id")
+  name      String
+  region    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  servers Server[]
+
+  @@map("aws_accounts")
+  @@schema("inventory")
+}
+
+model Server {
+  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  awsAccountId String   @map("aws_account_id") @db.Uuid
+  /// value of the idp:server tag (CHECK: 3-40 of a-z 0-9 -)
+  name         String
+  /// private_alb | public_ip (D2, CHECK)
+  placement    String
+  instanceType String   @map("instance_type")
+  /// EC2 instance ID once created (CHECK)
+  instanceId   String?  @unique @map("instance_id")
+  privateIp    String?  @map("private_ip") @db.Inet
+  /// pending | provisioning | ready | failed | deleting | deleted (CHECK)
+  status       String   @default("pending")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  awsAccount AwsAccount @relation(fields: [awsAccountId], references: [id], onDelete: Restrict)
+
+  @@unique([awsAccountId, name])
+  @@map("servers")
+  @@schema("inventory")
+}
+
+/// Choices offered in the UI (instance types, Node versions, ...).
+model CatalogOption {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  kind      String
+  value     String
+  label     String
+  enabled   Boolean  @default(true)
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([kind, value])
+  @@map("catalog_options")
+  @@schema("inventory")
+}
+
+// ---------------------------------------------------------------- apps
+
+model Application {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// 3-40 chars, a-z 0-9 -, starts with a letter (CHECK); also the repo and deploy-path name
+  name        String   @unique
+  displayName String?  @map("display_name")
+  /// identity.users.id (no cross-module FK)
+  createdBy   String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  repository   Repository?
+  environments Environment[]
+
+  @@map("applications")
+  @@schema("apps")
+}
+
+model Repository {
+  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  applicationId String   @unique @map("application_id") @db.Uuid
+  githubOwner   String   @map("github_owner")
+  githubOwnerId BigInt   @map("github_owner_id")
+  githubRepo    String   @map("github_repo")
+  /// part of the OIDC sub claim (D19)
+  githubRepoId  BigInt   @unique @map("github_repo_id")
+  defaultBranch String   @default("main") @map("default_branch")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@unique([githubOwner, githubRepo])
+  @@map("repositories")
+  @@schema("apps")
+}
+
+/// An app deployed to one server (dev, prod, ...).
+model Environment {
+  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  applicationId String   @map("application_id") @db.Uuid
+  name          String
+  /// inventory.servers.id (no cross-module FK)
+  serverId      String   @map("server_id") @db.Uuid
+  /// 1024-65535 (CHECK), unique per server
+  port          Int
+  /// ^/var/www/idp/[a-z0-9-]{3,40}$ (CHECK), unique per server
+  deployPath    String   @map("deploy_path")
+  /// PM2 memory limit, > 0 (CHECK)
+  memoryMb      Int      @map("memory_mb")
+  domain        String?  @unique
+  /// per-environment OIDC deploy role (D15)
+  deployRoleArn String?  @map("deploy_role_arn")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  application   Application    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  specRevisions SpecRevision[]
+
+  @@unique([applicationId, name])
+  @@unique([serverId, port])
+  @@unique([serverId, deployPath])
+  @@map("environments")
+  @@schema("apps")
+}
+
+/// Every saved deploy configuration, numbered per environment.
+model SpecRevision {
+  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  environmentId String   @map("environment_id") @db.Uuid
+  /// 1, 2, 3, ... (CHECK > 0)
+  revision      Int
+  spec          Json     @db.JsonB
+  /// identity.users.id (no cross-module FK)
+  createdBy     String?  @map("created_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  environment Environment @relation(fields: [environmentId], references: [id], onDelete: Cascade)
+
+  @@unique([environmentId, revision])
+  @@map("spec_revisions")
+  @@schema("apps")
+}
+
+// ---------------------------------------------------------------- audit
+
+/// Append-only: a trigger rejects UPDATE, DELETE and TRUNCATE.
+model AuditEvent {
+  id            String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  occurredAt    DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  /// user | system | github (CHECK)
+  actorType     String   @map("actor_type")
+  actorId       String?  @map("actor_id") @db.Uuid
+  /// dotted lowercase, e.g. "app.created" (CHECK)
+  action        String
+  subjectType   String?  @map("subject_type")
+  subjectId     String?  @map("subject_id") @db.Uuid
+  correlationId String?  @map("correlation_id")
+  data          Json     @default("{}") @db.JsonB
+
+  @@index([subjectType, subjectId])
+  @@index([occurredAt])
+  @@map("events")
+  @@schema("audit")
+}
+
+// ---------------------------------------------------------------- events
+
+/// Transactional outbox: written in the same transaction as the change, relayed by the worker.
+model OutboxEvent {
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  aggregateType String    @map("aggregate_type")
+  aggregateId   String    @map("aggregate_id") @db.Uuid
+  eventType     String    @map("event_type")
+  payload       Json      @db.JsonB
+  occurredAt    DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
+  /// >= 0 (CHECK)
+  attempts      Int       @default(0)
+  lastError     String?   @map("last_error")
+
+  @@index([publishedAt, occurredAt])
+  @@map("outbox")
+  @@schema("events")
+}

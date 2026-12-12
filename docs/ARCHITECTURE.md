@@ -140,7 +140,7 @@ Server layout: `/var/www/idp/<app>/{releases/<sha>, shared/, current → release
 | **M0.1** | This document, repo scaffold, `.env.example`, ignore rules | ✅ delivered (licence: MIT), awaiting confirmation |
 | M0.2 | Mac toolchain: `setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh` | ✅ verified on the Mac, awaiting confirmation |
 | M1.1 | Monorepo foundation: tooling, config, logger, Compose Postgres, CI | ✅ `pnpm check` green locally and in CI, awaiting confirmation |
-| M1.2 | DB schema, migrations, DB tests | planned |
+| M1.2 | DB schema, migrations, DB tests | ✅ done locally (CI `db` job pending first run), awaiting confirmation |
 | M0.3 | Shared AWS infrastructure (root stack), `verify-platform.sh` | planned (needs A1) |
 | M0.4a | Private server `web-1`, SSM Inspect and BootstrapHost | planned |
 | M0.4b | Shared ALB, deploy SSM Documents, hello-world, rollback | planned (needs D23) |

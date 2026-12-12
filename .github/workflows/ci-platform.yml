@@ -12,38 +12,19 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
 jobs:
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .node-version
-          # setup-node v5 would cache pnpm automatically (packageManager in
-          # package.json) but pnpm isn't enabled yet; we cache the store below.
-          package-manager-cache: false
-
-      - name: Enable pnpm (version from package.json packageManager)
-        run: |
-          npm install --global corepack@latest
-          corepack enable pnpm
-          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-        id: pnpm
-
-      - uses: actions/cache@v4
-        with:
-          path: ${{ steps.pnpm.outputs.store }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
 
       - name: pnpm check (format, lint, typecheck, unit tests, dependency rules)
         run: pnpm check
@@ -52,3 +33,44 @@ jobs:
         run: |
           shellcheck --version | sed -n 2p
           shellcheck scripts/*.sh scripts/lib/*.sh
+
+  db:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        # Throwaway CI database; this password protects nothing.
+        env:
+          POSTGRES_DB: idp
+          POSTGRES_USER: idp
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U idp -d idp"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # No .env in CI: @idp/config reads these from the environment.
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: idp
+      POSTGRES_USER: idp
+      POSTGRES_PASSWORD: ci-only
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - name: Apply migrations
+        run: pnpm db:migrate
+
+      - name: Database matches schema.prisma (exit 2 = drift)
+        run: pnpm db:check
+
+      - name: Database integration tests (throwaway database)
+        run: pnpm test:db

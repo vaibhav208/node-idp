@@ -103,9 +103,9 @@ module.exports = {
     },
     {
       name: 'no-dev-deps-in-runtime-code',
-      comment: 'src code (except tests) may not import devDependencies',
+      comment: 'src code (except tests and src/testing/ helpers) may not import devDependencies',
       severity: 'error',
-      from: { path: '^(packages|apps)/.+/src/', pathNot: '\\.test\\.ts$' },
+      from: { path: '^(packages|apps)/.+/src/', pathNot: '(\\.test\\.ts$|/src/testing/)' },
       to: { dependencyTypes: ['npm-dev'], dependencyTypesNot: ['type-only'] },
     },
     {

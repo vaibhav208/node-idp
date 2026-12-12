@@ -2,13 +2,20 @@
   "$schema": "https://turborepo.com/schema.json",
   "envMode": "strict",
   "tasks": {
+    "generate": {
+      "inputs": ["prisma/schema.prisma", "prisma.config.ts"],
+      "outputs": ["src/generated/**"]
+    },
     "lint": {
+      "dependsOn": ["generate", "^generate"],
       "outputs": []
     },
     "typecheck": {
+      "dependsOn": ["generate", "^generate"],
       "outputs": []
     },
     "test": {
+      "dependsOn": ["generate", "^generate"],
       "outputs": []
     }
   }

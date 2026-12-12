@@ -1,0 +1,32 @@
+name: Set up Node and pnpm
+description: Node from .node-version, pnpm from package.json packageManager (corepack), cached store, frozen install.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version-file: .node-version
+        # setup-node v5 would cache pnpm automatically (packageManager in
+        # package.json) but pnpm isn't enabled yet; the store is cached below.
+        package-manager-cache: false
+
+    - name: Enable pnpm
+      id: pnpm
+      shell: bash
+      env:
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+      run: |
+        npm install --global corepack@latest
+        corepack enable pnpm
+        echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@v4
+      with:
+        path: ${{ steps.pnpm.outputs.store }}
+        key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-${{ runner.os }}-
+
+    - name: pnpm install
+      shell: bash
+      run: pnpm install --frozen-lockfile
