@@ -158,7 +158,7 @@ Server layout: `/var/www/idp/<app>/{releases/<sha>, shared/, current → release
 | M1.6 | Worker: outbox relay, pg-boss queue with retries and dead letters, audit handler (D31) | done 2026-12-13 (verified live) |
 | M1.7a | Observability stack: Grafana, Loki, Alloy, Telegraf, InfluxDB 3 Core (profile `observability`) | done 2026-12-13 (log and query paths verified) |
 | M1.7b | Apps ship logs (`LOG_DIR`) and OTel metrics (`@idp/telemetry`: API request duration, worker outbox/event counters and gauges) | done 2026-12-13 (verified: log lines in Loki, all five metrics read back from InfluxDB over SQL) |
-| M1.7c | Starter Grafana dashboards | planned |
+| M1.7c | Starter Grafana dashboard `IDP overview` (provisioned from files; API, worker, queue health and logs) | done 2026-12-13 (all 8 panel queries return data through Grafana) |
 | M1.8 | Pipeline catalogue + engine | planned |
 | Phase 2 | GitHub App: repo from ZIP, OIDC template | planned |
 | Phase 3 | AWS integration: accounts, servers through tf-runner | planned |
