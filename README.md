@@ -6,7 +6,7 @@ Upload a Node.js app as a ZIP, arrange its CI/CD by drag and drop, choose a serv
 - pushes a generated GitHub Actions workflow;
 - deploys the app to EC2 with **PM2** behind **Nginx**, through **AWS Systems Manager** (no SSH).
 
-> **Status: early rebuild (milestone M0.1).** Only the repo structure and design exist so far. See [`PROJECT_STEPS.md`](PROJECT_STEPS.md) for the plan and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
+> **Status: early rebuild (milestone M0.2).** The repo structure, design and Mac setup scripts exist so far. See [`PROJECT_STEPS.md`](PROJECT_STEPS.md) for the plan and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
 
 ## Why
 
@@ -17,7 +17,7 @@ Upload a Node.js app as a ZIP, arrange its CI/CD by drag and drop, choose a serv
 
 ## What you need
 
-- A Mac (Apple Silicon or Intel) or Linux machine. The setup script for macOS arrives in M0.2.
+- A Mac (Apple Silicon or Intel) with [Homebrew](https://brew.sh), or a Linux machine with the tools in `scripts/Brewfile`.
 - An AWS account with an **IAM user** and access keys (never root keys).
 - A GitHub organisation where you are an owner.
 
@@ -26,7 +26,9 @@ Upload a Node.js app as a ZIP, arrange its CI/CD by drag and drop, choose a serv
 ```bash
 git clone https://github.com/<owner>/node-idp.git && cd node-idp
 cp .env.example .env      # then edit .env: account ID, region, org, ...
-# M0.2: bash scripts/setup-mac.sh && bash scripts/verify-prereqs.sh
+bash scripts/setup-mac.sh       # macOS: tools via Homebrew, AWS CLI profile from .env
+bash scripts/init-secrets.sh    # fills empty generated secrets in .env (never prints them)
+bash scripts/verify-prereqs.sh  # checks tools, .env and AWS access (refuses root keys)
 # M1.1: pnpm install && pnpm check
 # M0.3: cd terraform && terraform init && terraform plan && terraform apply
 ```

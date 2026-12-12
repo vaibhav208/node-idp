@@ -1,0 +1,16 @@
+# Mac toolchain for the IDP (M0.2). Installed by scripts/setup-mac.sh with
+# `brew bundle`; Docker is installed separately (see --docker).
+
+# Terraform from HashiCorp's tap: homebrew-core stopped at 1.5 after the
+# licence change, and we need >= 1.10 for S3 native state locking.
+tap "hashicorp/tap"
+brew "hashicorp/tap/terraform"
+
+brew "fnm"            # Node version manager; installs Node from .node-version
+brew "awscli"         # AWS CLI v2
+cask "session-manager-plugin" # `aws ssm start-session` (no SSH)
+brew "gh"             # GitHub CLI
+brew "shellcheck"     # lint for scripts/*.sh
+brew "actionlint"     # lint for GitHub Actions workflows
+brew "libpq"          # psql for DB debugging (keg-only; setup adds it to PATH)
+brew "jq"

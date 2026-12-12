@@ -154,10 +154,10 @@ The sections above describe the **target** design; no platform code exists yet. 
 
 | Milestone | Status |
 |---|---|
-| A1 New AWS account (verification, MFA, budget, IAM user) | ⏳ user, manual |
+| A1 New AWS account (verification, MFA, budget, IAM user) | ⏳ IAM user `vaibhav` (AdministratorAccess) + keys in `.env` work (STS/IAM/S3/SSM); **EC2 returns AuthFailure** = account not activated yet; user MFA and budget still to do |
 | A2 GitHub org + empty platform repo | ⏳ user, manual |
 | M0.1 Architecture doc + repo scaffold | ✅ delivered 2026-12-12 (commit 5e507cd, pushed to vaibhav208/node-idp); **user to review** ARCHITECTURE.md (Reconstructed D-numbers) and confirm |
-| M0.2 Mac toolchain (`setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh`) | next (Mac currently has only git and jq) |
+| M0.2 Mac toolchain (`setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh`, `scripts/Brewfile`, `scripts/lib/common.sh`) | ✅ scripts delivered 2026-12-12; user to install Homebrew, run them, and confirm |
 | M1.1 Monorepo foundation · M1.2 DB schema | planned |
 | M0.3 Shared AWS infra · M0.4a–c servers, ALB, OIDC deploy | planned (needs A1; M0.4b needs **D23**) |
 | M1.3–M1.8 API, web, OAuth, worker, observability, pipeline engine | planned |

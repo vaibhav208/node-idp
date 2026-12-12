@@ -27,8 +27,8 @@
 | Homebrew | Package manager for everything below |
 | fnm + Node 24 LTS | Runtime (Node ≥ 22.13) |
 | pnpm 12.22.0 (via corepack) | Workspace package manager |
-| Docker Desktop (or OrbStack) | Postgres and the monitoring stack in Compose |
-| Terraform ≥ 1.10 | AWS infrastructure |
+| Docker Desktop (default) or OrbStack (`--docker orbstack`) | Postgres and the monitoring stack in Compose |
+| Terraform ≥ 1.10 (HashiCorp tap; homebrew-core stopped at 1.5) | AWS infrastructure |
 | AWS CLI v2 + session-manager-plugin | SSM access with no SSH |
 | gh | GitHub CLI |
 | shellcheck, actionlint | Script and workflow linting |

@@ -138,7 +138,7 @@ Server layout: `/var/www/idp/<app>/{releases/<sha>, shared/, current → release
 |---|---|---|
 | A1, A2 | New AWS account (ap-south-1), GitHub org + platform repo | user, in progress |
 | **M0.1** | This document, repo scaffold, `.env.example`, ignore rules | ✅ delivered, awaiting confirmation |
-| M0.2 | Mac toolchain: `setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh` | next |
+| M0.2 | Mac toolchain: `setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh` | ✅ scripts delivered; user to run on the Mac |
 | M1.1 | Monorepo foundation: tooling, config, logger, Compose Postgres, CI | planned |
 | M1.2 | DB schema, migrations, DB tests | planned |
 | M0.3 | Shared AWS infrastructure (root stack), `verify-platform.sh` | planned (needs A1) |
