@@ -16,6 +16,8 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -24,6 +26,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
+          # setup-node v5 would cache pnpm automatically (packageManager in
+          # package.json) but pnpm isn't enabled yet; we cache the store below.
+          package-manager-cache: false
 
       - name: Enable pnpm (version from package.json packageManager)
         run: |
