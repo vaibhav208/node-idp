@@ -150,7 +150,7 @@ Server layout: `/var/www/idp/<app>/{releases/<sha>, shared/, current → release
 | M0.3 | Shared AWS infrastructure (root stack), `verify-platform.sh`, `teardown.sh`, budget (D27) | done 2026-12-12 (applied, verified, teardown proven) |
 | M0.4a | Private server `web-1`, SSM Inspect and BootstrapHost | done 2026-12-12 |
 | M0.4b | Shared ALB, deploy SSM Documents, hello-world, rollback | done 2026-12-12 |
-| M0.4c | Public-IP variant, real OIDC deploy from a repo | planned |
+| M0.4c | Public-IP variant, real OIDC deploy from a repo | done 2026-12-12 |
 | M1.3 | Fastify API (/healthz, /readyz, request IDs, structured errors) and @idp/contracts | ✅ green locally and in CI, awaiting confirmation |
 | M1.4–M1.8 | Web shell, GitHub OAuth + RBAC, worker + audit, observability, pipeline catalogue + engine | planned |
 | Phase 2 | GitHub App: repo from ZIP, OIDC template | planned |
@@ -186,7 +186,7 @@ Status values: **Accepted** (recorded in `CLAUDE.md`), **Reconstructed** (rebuil
 | D16 | **Pipeline modules** are composite actions (`action.yml`) plus metadata (`module.yaml`); the engine generates the app's workflow, which calls the reusable deploy workflow. | Reconstructed |
 | D17 | **Release tags:** `platform-v*`, `modules-v*` (pipeline modules + reusable deploy workflow), `terraform-v*`. | Reconstructed |
 | D18 | **Build in CI, deploy the tested artifact** through the S3 artifacts bucket; servers never build. | Accepted |
-| D19 | **OIDC subject:** repo-level template (`use_default=false`; keys `repo`, `context`, `job_workflow_ref`) set on every repo the platform creates, because org templates are not inherited. Trust pins `repo:<org>@<org-id>/<repo>@<repo-id>:environment:<env>:job_workflow_ref:<platform-owner>/<platform-repo>/.github/workflows/node-deploy.yml@refs/tags/modules-v*`. | Accepted |
+| D19 | **OIDC subject:** repo-level template (`use_default=false`; keys `repo`, `context`, `job_workflow_ref`) set on every repo the platform creates, because org templates are not inherited. Trust pins `repo:<org>@<org-id>/<repo>@<repo-id>:environment:<env>:job_workflow_ref:<platform-owner>/<platform-repo>/.github/workflows/node-deploy.yml@refs/tags/modules-v*`. *Verified 2026-12-12 with a real token from `node-idp-apps/hello-node`; a caller at `@refs/heads/main` and one using `environment:prod` were refused by STS.* | Accepted |
 | D20 | **Terraform state:** the root uses local state (it creates the state bucket); per-server stacks use S3 with native locking (`use_lockfile`, Terraform ≥ 1.10). Moving root state to S3 later is optional. | Reconstructed |
 | D21 | **Network:** VPC (`VPC_CIDR`, `AZ_COUNT` 2–3), public and private subnets, S3 gateway endpoint, NAT via `NAT_MODE` = `instance` (default, Amazon Linux 2023 + iptables), `gateway` or `none`. | Accepted |
 | D22 | **Tag-scoped roles:** operator and CI roles may target only instances tagged `idp:role=node-host`. | Accepted |
