@@ -18,7 +18,7 @@ The project is public on GitHub and will be written up on Medium, so **everythin
 
 ## Working rules (from the original brief; follow them)
 
-1. Act as a senior platform engineer. Work **step by step, one milestone at a time**, and **wait for the user's confirmation** after each milestone before starting the next.
+1. Act as a senior platform engineer. Work **step by step, one milestone at a time**. Since 2026-12-12 the owner doesn't want approval prompts: verify each step yourself (checks, CI, real runs), fix what fails, then continue. Commit (no Claude attribution) and push yourself. Still ask before genuinely new costs or irreversible, out-of-plan actions.
 2. Give **exact commands and file paths**, say which folder to run them in (repo root in the macOS Terminal unless stated), and explain **why** briefly.
 3. Prefer **open-source and cost-effective** tools. **No Kubernetes, EKS or microservices.** Target only **Node.js on EC2 with PM2 and Nginx**.
 4. **Variablise everything** in `.env`; nothing account-, org- or region-specific is hardcoded.
@@ -42,7 +42,7 @@ The project is public on GitHub and will be written up on Medium, so **everythin
 - **Server placement (D2):** no Elastic IPs. Every new server, including the first app's, offers **Private + ALB** (default: private subnet behind one shared ALB in the public subnets) or **Public IP**. Servers are tagged `idp:role=node-host` and `idp:server=<name>`; operator and CI roles may target only `idp:role=node-host` (D22).
 - **Network (D21):** VPC (`VPC_CIDR`, `AZ_COUNT` 2–3), public and private subnets, S3 gateway endpoint, NAT via `NAT_MODE` = `instance` (default; Amazon Linux 2023 + iptables), `gateway` or `none`.
 - **Logging:** pino JSON → stdout → Alloy → Loki, with redaction and correlation IDs. **Metrics:** OpenTelemetry → Telegraf → InfluxDB 3 Core (about 72 h of queries); long-range history comes from Postgres.
-- **Release tags:** `platform-v*`, `modules-v*` (pipeline modules + reusable deploy workflow), `terraform-v*`. Tags are created locally by Claude and pushed by the user (`git push origin <tag>`). First: `modules-v0.1.0` (M0.4c).
+- **Release tags:** `platform-v*`, `modules-v*` (pipeline modules + reusable deploy workflow), `terraform-v*`. Claude creates and pushes tags (`git push origin <tag>`). First: `modules-v0.1.0` (M0.4c).
 
 ## Repository layout
 
@@ -191,7 +191,7 @@ The sections above describe the **target** design; no platform code exists yet. 
 2. User: confirm M0.3, M0.4a–c. Delete everything: `bash scripts/tf.sh destroy -s app-deploy-access -i hello-dev`, `... -s app-route -i hello`, `... -s ec2-node-host -i web-1`, then `bash scripts/teardown.sh`.
 3. User: raise `BUDGET_MONTHLY_USD` (~$40/month now: NAT ~$7, `web-1` ~$8, ALB ~$25); delete the `trust-test` branch of `node-idp-apps/hello-node`.
 4. Stage A (infrastructure) is complete. Next per `PROJECT_STEPS.md`: M1.4 React shell, then M1.5–M1.8 (OAuth, worker, observability, pipeline engine).
-4. Commits are made locally; the user pushes.
+
 
 ## Known gotchas
 
