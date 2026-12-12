@@ -187,3 +187,4 @@ The sections above describe the **target** design; no platform code exists yet. 
 - Turborepo prints a telemetry notice; opt out with `pnpm exec turbo telemetry disable` if wanted.
 - Root db scripts call `pnpm -C packages/db <script>`: `pnpm --filter` turns every failure into exit 1, which would hide `db:check`'s exit 2.
 - `ON DELETE RESTRICT` violations are SQLSTATE 23001 (`restrict_violation`), not 23503.
+- The Prisma client in `packages/db/src/generated` is git-ignored. Turbo generates it before lint/typecheck/test; any other script that imports it must run `prisma generate` first (as `test:db` does). Simulate CI in a fresh clone running only that job's steps.

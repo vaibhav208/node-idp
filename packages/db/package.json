@@ -12,7 +12,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:db": "vitest run --config vitest.db.config.js",
+    "test:db": "prisma generate && vitest run --config vitest.db.config.js",
     "migrate": "prisma migrate deploy",
     "migrate:dev": "prisma migrate dev",
     "status": "prisma migrate status",
