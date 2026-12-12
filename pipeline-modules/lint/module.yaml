@@ -1,0 +1,5 @@
+id: lint
+name: Lint
+description: Runs npm run lint when the app defines it.
+stage: quality
+requires: [install-deps]

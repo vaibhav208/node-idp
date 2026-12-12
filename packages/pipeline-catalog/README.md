@@ -2,4 +2,4 @@
 
 Loads and validates `pipeline-modules/*/module.yaml` into a catalogue.
 
-**Status:** placeholder (filled in M1.8). See `docs/ARCHITECTURE.md`.
+`loadCatalog(dir)` reads and validates every `module.yaml` (strict schema, id = folder name, `requires` known and not in a later stage, no cycles); errors list every problem and never echo values. Stages run in order: setup, install, quality, build, package.

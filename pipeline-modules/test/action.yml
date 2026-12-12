@@ -1,0 +1,8 @@
+name: Test
+description: IDP module test
+runs:
+  using: composite
+  steps:
+    - name: Test
+      shell: bash
+      run: npm test --if-present

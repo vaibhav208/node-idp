@@ -1,0 +1,5 @@
+id: upload-artifact
+name: Upload build artifact
+description: Uploads the tested app (without .git and .github) so the deploy step ships exactly this.
+stage: package
+requires: [setup-node]

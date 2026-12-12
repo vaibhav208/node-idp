@@ -1,0 +1,10 @@
+id: install-deps
+name: Install dependencies
+description: Runs npm ci when the app has a package-lock.json (otherwise there is nothing to install).
+stage: install
+requires: [setup-node]
+params:
+  dev-dependencies:
+    type: boolean
+    description: Also install devDependencies (needed by lint, test and build steps that use them)
+    default: false

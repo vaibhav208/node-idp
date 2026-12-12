@@ -1,0 +1,16 @@
+name: Install dependencies
+description: IDP module install-deps
+inputs:
+  dev-dependencies:
+    description: Also install devDependencies
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: npm ci
+      shell: bash
+      env:
+        WITH_DEV: ${{ inputs.dev-dependencies }}
+      run: |
+        if [ ! -f package-lock.json ]; then echo "no package-lock.json, nothing to install"; exit 0; fi
+        if [ "$WITH_DEV" = "true" ]; then npm ci; else npm ci --omit=dev; fi

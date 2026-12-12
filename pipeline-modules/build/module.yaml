@@ -1,0 +1,5 @@
+id: build
+name: Build
+description: Runs npm run build when the app defines it.
+stage: build
+requires: [install-deps]

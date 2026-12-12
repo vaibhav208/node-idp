@@ -1,0 +1,10 @@
+id: setup-node
+name: Check out and set up Node.js
+description: Checks out the app's code and installs the chosen Node.js version.
+stage: setup
+params:
+  node-version:
+    type: string
+    description: Node.js major version used to build and test
+    default: '24'
+    options: ['22', '24']

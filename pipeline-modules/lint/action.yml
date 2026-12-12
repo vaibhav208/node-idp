@@ -1,0 +1,8 @@
+name: Lint
+description: IDP module lint
+runs:
+  using: composite
+  steps:
+    - name: Lint
+      shell: bash
+      run: npm run lint --if-present

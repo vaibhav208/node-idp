@@ -1,0 +1,5 @@
+id: test
+name: Test
+description: Runs npm test when the app defines it; a failing test stops the pipeline.
+stage: quality
+requires: [install-deps]

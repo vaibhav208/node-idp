@@ -1,9 +1,7 @@
 {
   "uid": "idp-overview",
   "title": "IDP overview",
-  "tags": [
-    "idp"
-  ],
+  "tags": ["idp"],
   "timezone": "browser",
   "schemaVersion": 39,
   "version": 1,
@@ -48,9 +46,7 @@
       },
       "options": {
         "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
+          "calcs": ["lastNotNull"]
         },
         "colorMode": "background"
       },
@@ -102,9 +98,7 @@
       },
       "options": {
         "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
+          "calcs": ["lastNotNull"]
         },
         "colorMode": "background"
       },
