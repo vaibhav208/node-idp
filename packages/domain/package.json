@@ -1,0 +1,24 @@
+{
+  "name": "@idp/domain",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Domain model and port interfaces implemented by the providers; pure (no Node built-ins)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@idp/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@idp/tooling": "workspace:*",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

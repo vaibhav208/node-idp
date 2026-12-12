@@ -4,25 +4,36 @@ import {
   appEnv,
   ConfigError,
   databaseEnv,
+  githubOAuthEnv,
   isApiKey,
   isAppKey,
   isDatabaseKey,
+  isGitHubOAuthKey,
+  isSessionKey,
   loadConfig,
   readEnvFile,
+  sessionEnv,
 } from '@idp/config';
 import { createPrismaClient, databaseUrl } from '@idp/db';
 import { createLogger } from '@idp/logger';
+import { createGitHubOAuth } from '@idp/provider-github';
 import packageJson from '../package.json' with { type: 'json' };
 import { buildApp } from './app.ts';
+import { createPrismaAuthStore } from './auth/prisma-store.ts';
 
 const ENV_FILE = new URL('../../../.env', import.meta.url);
-const needed = (key: string): boolean => isAppKey(key) || isApiKey(key) || isDatabaseKey(key);
+const needed = (key: string): boolean =>
+  isAppKey(key) ||
+  isApiKey(key) ||
+  isDatabaseKey(key) ||
+  isGitHubOAuthKey(key) ||
+  isSessionKey(key);
 
 function readConfig() {
   // Only the keys this process needs; exported shell variables win over .env.
   const fromShell = Object.fromEntries(Object.entries(process.env).filter(([key]) => needed(key)));
   return loadConfig(
-    { app: appEnv, api: apiEnv, db: databaseEnv },
+    { app: appEnv, api: apiEnv, db: databaseEnv, oauth: githubOAuthEnv, session: sessionEnv },
     { ...readEnvFile(ENV_FILE, needed), ...fromShell },
   );
 }
@@ -44,6 +55,19 @@ async function main(): Promise<void> {
     version: packageJson.version,
     checkDatabase: async () => {
       await prisma.$queryRaw`SELECT 1`;
+    },
+    auth: {
+      provider: createGitHubOAuth({
+        clientId: config.oauth.GITHUB_OAUTH_CLIENT_ID,
+        clientSecret: config.oauth.GITHUB_OAUTH_CLIENT_SECRET,
+      }),
+      store: createPrismaAuthStore(prisma),
+      sessionSecret: config.session.SESSION_SECRET,
+      sessionTtlHours: config.session.SESSION_TTL_HOURS,
+      publicUrl: config.session.IDP_PUBLIC_URL,
+      // The web app forwards /api/* to this API (Vite proxy now, Nginx in Phase 9).
+      callbackUrl: `${config.session.IDP_PUBLIC_URL}/api/auth/github/callback`,
+      org: config.oauth.GITHUB_ORG,
     },
   });
   app.addHook('onClose', async () => {

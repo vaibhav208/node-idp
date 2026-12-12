@@ -1,3 +1,23 @@
+export {
+  LOGIN_ERRORS,
+  loginError,
+  meResponse,
+  role,
+  roleAtLeast,
+  ROLES,
+  updateUserRequest,
+  user,
+  userIdParams,
+  userListResponse,
+} from './auth.ts';
+export type {
+  LoginError,
+  MeResponse,
+  Role,
+  UpdateUserRequest,
+  User,
+  UserListResponse,
+} from './auth.ts';
 export { ERROR_CODES, errorCode, errorResponse, validationIssue } from './errors.ts';
 export type { ErrorCode, ErrorResponse, ValidationIssue } from './errors.ts';
 export { checkStatus, healthResponse, readinessResponse } from './health.ts';

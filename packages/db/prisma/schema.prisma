@@ -24,12 +24,31 @@ model User {
   githubId    BigInt   @unique @map("github_id")
   githubLogin String   @unique @map("github_login")
   name        String?
-  /// admin | developer | viewer (CHECK)
-  role        String   @default("developer")
+  /// admin | developer | viewer (CHECK). New users get the least privilege.
+  role        String   @default("viewer")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  sessions    Session[]
 
   @@map("users")
+  @@schema("identity")
+}
+
+/// Login sessions. The cookie holds a random token; only its HMAC-SHA256
+/// (keyed with SESSION_SECRET) is stored, so a database dump can't be replayed.
+model Session {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// 32 bytes (CHECK)
+  tokenHash Bytes    @unique @map("token_hash")
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// later than created_at (CHECK)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
   @@schema("identity")
 }
 

@@ -26,7 +26,7 @@
     "db:migrate:dev": "pnpm -C packages/db migrate:dev",
     "db:status": "pnpm -C packages/db status",
     "db:check": "pnpm -C packages/db check",
-    "test:db": "pnpm -C packages/db test:db",
+    "test:db": "pnpm -C packages/db test:db && pnpm -C apps/api test:db",
     "generate": "turbo run generate",
     "start:api": "pnpm -C apps/api start",
     "dev:api": "pnpm -C apps/api dev",

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { buildApp } from './app.ts';
 import type { App, AppOptions } from './app.ts';
 import { HttpError } from './errors.ts';
+import { createFakeProvider, createMemoryStore } from './testing/fakes.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -28,6 +29,15 @@ function setup(overrides: Partial<AppOptions> = {}) {
     version: '1.2.3',
     checkDatabase: () => Promise.resolve(),
     readinessTimeoutMs: 50,
+    auth: {
+      provider: createFakeProvider().provider,
+      store: createMemoryStore().store,
+      sessionSecret: 's'.repeat(64),
+      sessionTtlHours: 8,
+      publicUrl: 'http://127.0.0.1:5173',
+      callbackUrl: 'http://127.0.0.1:5173/api/auth/github/callback',
+      org: 'node-idp-apps',
+    },
     ...overrides,
   });
   return { app, logs };

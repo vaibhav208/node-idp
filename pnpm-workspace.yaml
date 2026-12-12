@@ -7,6 +7,7 @@ packages:
 # Pinned on purpose; see CLAUDE.md before changing TypeScript or Prisma.
 catalog:
   '@eslint/js': 10.0.1
+  '@fastify/cookie': 11.1.5
   '@prisma/adapter-pg': 7.10.1
   '@prisma/client': 7.10.1
   '@tailwindcss/vite': 4.3.5

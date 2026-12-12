@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import fastifyCookie from '@fastify/cookie';
 import { healthResponse, readinessResponse } from '@idp/contracts';
 import type { ReadinessResponse } from '@idp/contracts';
 import { withLogContext } from '@idp/logger';
 import type { Logger } from '@idp/logger';
 import Fastify, { LogController } from 'fastify';
+import { createAuth } from './auth/routes.ts';
+import type { AuthOptions } from './auth/routes.ts';
 import { errorHandler, notFoundHandler } from './errors.ts';
 import { serializerCompiler, validatorCompiler } from './zod.ts';
 import type { ZodTypeProvider } from './zod.ts';
@@ -15,6 +18,8 @@ export interface AppOptions {
   readonly checkDatabase: () => Promise<void>;
   /** How long /readyz waits for each check. */
   readonly readinessTimeoutMs?: number;
+  /** Sign-in, sessions and roles. */
+  readonly auth: AuthOptions;
 }
 
 /** Incoming X-Request-Id values are reused only if they look like an ID (no log injection). */
@@ -64,6 +69,14 @@ export function buildApp(options: AppOptions) {
     void reply.header('x-request-id', request.id);
     withLogContext({ requestId: request.id }, done);
   });
+
+  // Auth: cookies are parsed for every route, state-changing requests must be
+  // same-origin, and routes opt in to a role with `auth.requireRole(role)`.
+  const auth = createAuth(options.auth);
+  app.decorateRequest('user', null);
+  app.addHook('onRequest', auth.sameOriginOnly);
+  void app.register(fastifyCookie, { secret: auth.cookieSecret });
+  void app.register(auth.plugin);
 
   app.get('/healthz', { schema: { response: { 200: healthResponse } } }, () => ({
     status: 'ok' as const,

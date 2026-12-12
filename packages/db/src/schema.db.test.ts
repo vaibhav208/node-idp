@@ -278,6 +278,82 @@ describe('foreign keys', () => {
   });
 });
 
+describe('identity: users and sessions', () => {
+  let githubId = 5_000_000;
+
+  async function insertUser(): Promise<{ id: string; role: string }> {
+    const { rows } = await sql.query<{ id: string; role: string }>(
+      'INSERT INTO identity.users (github_id, github_login) VALUES ($1, $2) RETURNING id, role',
+      [++githubId, unique('user')],
+    );
+    const row = rows[0];
+    if (!row) throw new Error('insert returned no row');
+    return row;
+  }
+
+  function insertSession(
+    userId: string,
+    tokenHash = Buffer.alloc(32, ++counter % 256),
+    expiresAt = "now() + interval '8 hours'",
+  ): Promise<pg.QueryResult> {
+    return sql.query(
+      `INSERT INTO identity.sessions (token_hash, user_id, expires_at) VALUES ($1, $2, ${expiresAt})`,
+      [tokenHash, userId],
+    );
+  }
+
+  it('gives new users the least privilege (viewer)', async () => {
+    expect((await insertUser()).role).toBe('viewer');
+  });
+
+  it('rejects an unknown role', async () => {
+    const user = await insertUser();
+    await expectSqlState(
+      sql.query(`UPDATE identity.users SET role = 'root' WHERE id = $1`, [user.id]),
+      SQLSTATE.checkViolation,
+    );
+  });
+
+  it('accepts a session with a 32-byte token hash', async () => {
+    await expect(insertSession((await insertUser()).id)).resolves.toBeDefined();
+  });
+
+  it.each([0, 16, 33])('rejects a token hash of %i bytes', async (bytes) => {
+    await expectSqlState(
+      insertSession((await insertUser()).id, Buffer.alloc(bytes, 1)),
+      SQLSTATE.checkViolation,
+    );
+  });
+
+  it('rejects a session that expires before it starts', async () => {
+    await expectSqlState(
+      insertSession((await insertUser()).id, undefined, "now() - interval '1 second'"),
+      SQLSTATE.checkViolation,
+    );
+  });
+
+  it('rejects a duplicate token hash', async () => {
+    const user = await insertUser();
+    const hash = Buffer.alloc(32, 0xab);
+    await insertSession(user.id, hash);
+    await expectSqlState(insertSession(user.id, hash), SQLSTATE.uniqueViolation);
+  });
+
+  it('rejects a session for an unknown user', async () => {
+    await expectSqlState(insertSession(randomUUID()), SQLSTATE.foreignKeyViolation);
+  });
+
+  it("deletes a user's sessions with the user", async () => {
+    const user = await insertUser();
+    await insertSession(user.id);
+    await sql.query('DELETE FROM identity.users WHERE id = $1', [user.id]);
+    const { rows } = await sql.query('SELECT 1 FROM identity.sessions WHERE user_id = $1', [
+      user.id,
+    ]);
+    expect(rows).toHaveLength(0);
+  });
+});
+
 describe('audit.events is append-only', () => {
   let eventId = '';
 

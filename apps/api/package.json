@@ -9,13 +9,17 @@
     "dev": "node --watch src/main.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:db": "vitest run --config vitest.db.config.js"
   },
   "dependencies": {
+    "@fastify/cookie": "catalog:",
     "@idp/config": "workspace:*",
     "@idp/contracts": "workspace:*",
     "@idp/db": "workspace:*",
+    "@idp/domain": "workspace:*",
     "@idp/logger": "workspace:*",
+    "@idp/provider-github": "workspace:*",
     "fastify": "catalog:",
     "zod": "catalog:"
   },

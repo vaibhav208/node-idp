@@ -25,11 +25,32 @@ export const apiEnv = z.object({
   API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
 });
 
+/** GitHub OAuth app for platform sign-in, and the org whose members may sign in. */
+export const githubOAuthEnv = z.object({
+  GITHUB_OAUTH_CLIENT_ID: z.string().regex(/^[A-Za-z0-9._-]{10,64}$/),
+  GITHUB_OAUTH_CLIENT_SECRET: z.string().min(20),
+  GITHUB_ORG: z.string().regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/),
+});
+
+/** Browser sessions. IDP_PUBLIC_URL is the address users open (the web app). */
+export const sessionEnv = z.object({
+  SESSION_SECRET: z.string().min(32),
+  SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(24).default(8),
+  IDP_PUBLIC_URL: z
+    .url({ protocol: /^https?$/ })
+    .default('http://127.0.0.1:5173')
+    .transform((url) => url.replace(/\/+$/, '')),
+});
+
 export type AppEnv = z.output<typeof appEnv>;
 export type DatabaseEnv = z.output<typeof databaseEnv>;
 export type ApiEnv = z.output<typeof apiEnv>;
+export type GitHubOAuthEnv = z.output<typeof githubOAuthEnv>;
+export type SessionEnv = z.output<typeof sessionEnv>;
 
 /** Predicates for readEnvFile, so each process reads only its own keys. */
 export const isAppKey = (key: string): boolean => key in appEnv.shape;
 export const isDatabaseKey = (key: string): boolean => key in databaseEnv.shape;
 export const isApiKey = (key: string): boolean => key in apiEnv.shape;
+export const isGitHubOAuthKey = (key: string): boolean => key in githubOAuthEnv.shape;
+export const isSessionKey = (key: string): boolean => key in sessionEnv.shape;

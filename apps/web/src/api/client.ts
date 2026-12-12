@@ -1,8 +1,21 @@
 // The only way the UI talks to the API. Every response is checked against the
 // schemas in @idp/contracts, so a contract change shows up as a type error
 // here and a mismatch at runtime becomes a clear ApiError, never bad data.
-import { errorResponse, healthResponse, readinessResponse } from '@idp/contracts';
-import type { HealthResponse, ReadinessResponse } from '@idp/contracts';
+import {
+  errorResponse,
+  healthResponse,
+  meResponse,
+  readinessResponse,
+  user as userSchema,
+  userListResponse,
+} from '@idp/contracts';
+import type {
+  HealthResponse,
+  ReadinessResponse,
+  Role,
+  User,
+  UserListResponse,
+} from '@idp/contracts';
 
 /** The dev server (and later Nginx) forwards /api/* to the API. */
 export const API_BASE = '/api';
@@ -28,16 +41,27 @@ interface Parser<T> {
   safeParse(data: unknown): { success: true; data: T } | { success: false };
 }
 
-async function getJson<T>(
-  path: string,
-  parser: Parser<T>,
-  okStatuses: readonly number[],
-  signal?: AbortSignal,
-): Promise<T> {
+interface RequestOptions<T> {
+  readonly method?: 'GET' | 'POST' | 'PATCH';
+  readonly body?: unknown;
+  /** Parses the body of an OK answer; omit for answers without a body (204). */
+  readonly parser?: Parser<T>;
+  readonly okStatuses?: readonly number[];
+  readonly signal?: AbortSignal | undefined;
+}
+
+/** One API call. Same-origin, so the browser sends the session cookie (and Origin) itself. */
+async function request<T>(path: string, options: RequestOptions<T> = {}): Promise<T> {
+  const { method = 'GET', body: payload, parser, okStatuses = [200], signal } = options;
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
-      headers: { accept: 'application/json' },
+      method,
+      headers: {
+        accept: 'application/json',
+        ...(payload === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
       signal: signal ?? null,
     });
   } catch (error) {
@@ -53,6 +77,7 @@ async function getJson<T>(
   }
 
   if (okStatuses.includes(response.status)) {
+    if (!parser) return undefined as T;
     const parsed = parser.safeParse(body);
     if (parsed.success) return parsed.data;
     throw new ApiError('INVALID_RESPONSE', `Unexpected response from ${path}.`, response.status);
@@ -63,15 +88,47 @@ async function getJson<T>(
     const { code, message, requestId } = failure.data.error;
     throw new ApiError(code, message, response.status, requestId);
   }
-  throw new ApiError('HTTP_ERROR', `${path} answered ${response.status}.`, response.status);
+  throw new ApiError('HTTP_ERROR', `${path} answered ${String(response.status)}.`, response.status);
 }
 
 /** GET /healthz: is the API process up? */
 export function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
-  return getJson('/healthz', healthResponse, [200], signal);
+  return request('/healthz', { parser: healthResponse, signal });
 }
 
 /** GET /readyz: can the API serve traffic? 503 still carries a valid body. */
 export function getReadiness(signal?: AbortSignal): Promise<ReadinessResponse> {
-  return getJson('/readyz', readinessResponse, [200, 503], signal);
+  return request('/readyz', { parser: readinessResponse, okStatuses: [200, 503], signal });
+}
+
+/** Where the browser goes to sign in (a full page navigation, not fetch). */
+export const LOGIN_URL = `${API_BASE}/auth/github/login`;
+
+/** GET /auth/me: the signed-in user, or null when not signed in (401). */
+export async function getMe(signal?: AbortSignal): Promise<User | null> {
+  try {
+    return (await request('/auth/me', { parser: meResponse, signal })).user;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null;
+    throw error;
+  }
+}
+
+/** POST /auth/logout. */
+export function logout(): Promise<void> {
+  return request('/auth/logout', { method: 'POST', okStatuses: [204] });
+}
+
+/** GET /users (admin). */
+export function listUsers(signal?: AbortSignal): Promise<UserListResponse['users']> {
+  return request('/users', { parser: userListResponse, signal }).then((r) => r.users);
+}
+
+/** PATCH /users/:id (admin): change another user's role. */
+export function updateUserRole(id: string, role: Role): Promise<User> {
+  return request(`/users/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: { role },
+    parser: userSchema,
+  });
 }
