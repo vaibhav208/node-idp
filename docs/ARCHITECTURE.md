@@ -145,7 +145,7 @@ Server layout: `/var/www/idp/<app>/{releases/<sha>, shared/, current → release
 | M1.1 | Monorepo foundation: tooling, config, logger, Compose Postgres, CI | ✅ `pnpm check` green locally and in CI, awaiting confirmation |
 | M1.2 | DB schema, migrations, DB tests | ✅ green locally and in CI, awaiting confirmation |
 | M0.3 | Shared AWS infrastructure (root stack), `verify-platform.sh`, `teardown.sh`, budget (D27) | done 2026-12-12 (applied, verified, teardown proven) |
-| M0.4a | Private server `web-1`, SSM Inspect and BootstrapHost | planned |
+| M0.4a | Private server `web-1`, SSM Inspect and BootstrapHost | done 2026-12-12 |
 | M0.4b | Shared ALB, deploy SSM Documents, hello-world, rollback | planned (needs D23) |
 | M0.4c | Public-IP variant, real OIDC deploy from a repo | planned |
 | M1.3 | Fastify API (/healthz, /readyz, request IDs, structured errors) and @idp/contracts | ✅ green locally and in CI, awaiting confirmation |

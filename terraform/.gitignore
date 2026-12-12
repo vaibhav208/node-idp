@@ -15,3 +15,6 @@ state-backups/
 !per-server/*/examples/*.tfvars.json
 
 # .terraform.lock.hcl IS committed (pins provider versions and checksums).
+
+# Per-instance working dirs of per-server stacks (scripts/tf.sh)
+.terraform-instances/

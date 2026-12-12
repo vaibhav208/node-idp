@@ -46,7 +46,7 @@ The project is public on GitHub and will be written up on Medium, so **everythin
 
 ## Repository layout
 
-Folders still holding only a placeholder README name the milestone that fills them. Filled so far: `packages/{tooling,config,logger,db,contracts}`, `apps/api`, `deploy/compose` (Postgres only), `.github/workflows/ci-platform.yml`, `scripts/` (M0.2, M0.3), `terraform/` root and modules (M0.3).
+Folders still holding only a placeholder README name the milestone that fills them. Filled so far: `packages/{tooling,config,logger,db,contracts}`, `apps/api`, `deploy/compose` (Postgres only), `.github/workflows/ci-platform.yml`, `scripts/` (M0.2–M0.4a), `terraform/` root, modules and `per-server/ec2-node-host` (M0.3, M0.4a).
 
 ```
 apps/                web, api, worker, tf-runner                          (M1.3–M1.6, Phase 3)
@@ -169,7 +169,8 @@ The sections above describe the **target** design; no platform code exists yet. 
 | M1.1 Monorepo foundation | ✅ 2026-12-12: `pnpm install && pnpm check` green (13 unit tests), layering rules proven with planted violations, `pnpm db:up` (Postgres 18.7, 127.0.0.1, `uuidv7()` works), actionlint + shellcheck clean; **CI green on GitHub** (run 48969210450, commit 6aff080; runner shellcheck 0.9.0); user to confirm |
 | M1.2 DB schema | ✅ 2026-12-12: 10 tables in 5 schemas, CHECKs + append-only audit trigger, `db:migrate/status/check` (exit 2 on drift, proven), 36 DB tests + 3 unit tests green, **CI green on GitHub** (run 48970343922: jobs `check` and `db`, 36/36 DB tests on a Postgres 18 service); user to confirm |
 | M0.3 Shared AWS infra | ✅ 2026-12-12: applied in account 925242452175 (49 resources; NAT is **t3.micro in ap-south-1b** because t4g.micro had no capacity in 1a or 1b), `verify-platform.sh` all green incl. IAM guardrail simulations, **teardown proven** (destroy of all 49 incl. a non-empty versioned bucket, `--check` clean, verified directly), re-applied, no drift; **CI green on GitHub** (run 48976193606: check, db, terraform); user to confirm |
-| M0.4a–c servers, ALB, OIDC deploy | planned (M0.4b needs **D23**) |
+| M0.4a First private server | ✅ 2026-12-12: module `ec2_node_host` + thin stack `per-server/ec2-node-host` (D28), `scripts/tf.sh`, `scripts/ssm-run.sh` (operator role), document `IDP-BootstrapHost`; `web-1` (t3.micro, private, ap-south-1a, `i-0556a20a6e29cdfab`) online in SSM through the NAT, bootstrap Success (Node 24.24.0 SHA-256 verified, PM2 7.1.4 as `idp`, Nginx 1.30.8, `/idp-health` ok, swap), re-run idempotent, injected parameter rejected by `allowedPattern`, no drift, teardown refuses while `web-1` exists; **not yet tested:** `tf.sh destroy` of a server; user to confirm |
+| M0.4b–c ALB, deploy/rollback, OIDC deploy | planned (M0.4b needs **D23**) |
 | M1.3 Fastify API (+ @idp/contracts) | ✅ 2026-12-12: /healthz, /readyz (DB check with timeout), request IDs in all logs, structured errors that never echo input, response contracts enforced; 15 API tests; smoke-tested with plain node (DB down → 503, SIGTERM clean, bad config → exit 1); **CI green on GitHub** (run 48971070739, incl. API smoke test on Linux); user to confirm |
 | M1.4–M1.8 web, OAuth, worker, observability, pipeline engine | planned |
 | Phases 2–9 | planned, see `PROJECT_STEPS.md` (Phase 9 = host the IDP on EC2, D26) |
@@ -183,8 +184,8 @@ The sections above describe the **target** design; no platform code exists yet. 
 ### Next steps, in order
 
 1. User: confirm M0.1 (review the Reconstructed D-numbers, pick a licence) and M0.2; add MFA to the IAM user and a budget alert.
-2. User: confirm M0.3 (infrastructure is live; ~$7/month, delete any time with `bash scripts/teardown.sh`).
-3. M0.4a first private server `web-1`, built as thin stack + shared modules (D28), then M1.4 React shell.
+2. User: confirm M0.3 and M0.4a (live: root ~$7/month + `web-1` ~$8/month; delete with `bash scripts/tf.sh destroy -s ec2-node-host -i web-1`, then `bash scripts/teardown.sh`).
+3. User: decide **D23** (ALB addressing without a domain: path-based on the ALB DNS name vs buying a domain; ingress: your IP vs anyone), then M0.4b shared ALB, deploy and rollback.
 4. Commits are made locally; the user pushes.
 
 ## Known gotchas
@@ -195,4 +196,6 @@ The sections above describe the **target** design; no platform code exists yet. 
 - Turborepo prints a telemetry notice; opt out with `pnpm exec turbo telemetry disable` if wanted.
 - Root db scripts call `pnpm -C packages/db <script>`: `pnpm --filter` turns every failure into exit 1, which would hide `db:check`'s exit 2.
 - `ON DELETE RESTRICT` violations are SQLSTATE 23001 (`restrict_violation`), not 23503.
+- A saved `.tfplan` is invalid after `.terraform.lock.hcl` changes ("Inconsistent dependency lock file"): plan again.
+- Never run `pm2` as root on a server (it starts a root daemon). Apps run under user `idp` (`pm2-idp.service`); use `runuser -u idp -- env HOME=/home/idp PM2_HOME=/home/idp/.pm2 pm2 ...`.
 - The Prisma client in `packages/db/src/generated` is git-ignored. Turbo generates it before lint/typecheck/test; any other script that imports it must run `prisma generate` first (as `test:db` does). Simulate CI in a fresh clone running only that job's steps.

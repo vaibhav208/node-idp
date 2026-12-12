@@ -1,5 +1,31 @@
 # terraform/per-server
 
-Per-server and per-app stacks (`ec2-node-host`, `app-deploy-access`) with S3 state `stacks/<stack>/<name>.tfstate`. Run through `scripts/tf.sh`, later the tf-runner.
+Per-server and per-app stacks (D28). Each stack is a **thin wrapper**: it finds the shared infrastructure from the root stack by tag and passes inputs to a reusable module in `terraform/modules/`. Every server (or app) uses the same stack code with:
 
-**Status:** placeholder (filled in M0.4a). See `docs/ARCHITECTURE.md`.
+- its own inputs: `<stack>/instances/<name>.tfvars.json` (git-ignored; the platform generates these, `examples/` shows the shape);
+- its own state: `s3://<state bucket>/stacks/<stack>/<name>.tfstate` with S3 native locking;
+- its own working dir: `<stack>/.terraform-instances/<name>` (git-ignored).
+
+Run them through `scripts/tf.sh` (later the platform's tf-runner does the same):
+
+```bash
+# repo root
+bash scripts/tf.sh plan    -s ec2-node-host -i web-1 -- -out=web-1.tfplan
+bash scripts/tf.sh apply   -s ec2-node-host -i web-1 -- web-1.tfplan
+bash scripts/tf.sh output  -s ec2-node-host -i web-1
+bash scripts/tf.sh destroy -s ec2-node-host -i web-1
+```
+
+| Stack | Module | Creates | Milestone |
+|---|---|---|---|
+| `ec2-node-host` | `ec2_node_host` | One node host: AL2023 instance (IMDSv2, encrypted gp3, standard CPU credits, no SSH key), its security group (no inbound ports unless given), tags `idp:role=node-host`, `idp:server`, `idp:placement`, `idp:node-major`. Placement `private_alb` (private subnet) or `public_ip` (public subnet, no Elastic IP), D2. | M0.4a |
+| `app-deploy-access` | `app_deploy_role` | Per app environment OIDC deploy role (D15, D19) | M0.4c |
+
+After creating a server, install its software with the SSM Document (D29: one Node major per server):
+
+```bash
+bash scripts/ssm-run.sh -s web-1 -d BootstrapHost -p NodeMajor=24
+bash scripts/ssm-run.sh -s web-1 -d Inspect
+```
+
+`scripts/teardown.sh` refuses to delete the root stack while any stack here still has state: destroy servers first.

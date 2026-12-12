@@ -98,6 +98,19 @@ module "ssm_documents" {
       script          = file("${path.root}/../scripts/ssm/inspect.sh")
       timeout_seconds = 60
     }
+    "${local.document_prefix}-BootstrapHost" = {
+      description     = "IDP: install Node.js (NodeMajor), PM2 and Nginx and prepare /var/www/idp for many apps. Safe to re-run."
+      script          = file("${path.root}/../scripts/ssm/bootstrap-host.sh")
+      timeout_seconds = 900
+      parameters = {
+        NodeMajor = {
+          type           = "String"
+          description    = "Node.js major version for this server (D29: one per server)"
+          allowedPattern = "^(22|24|26)$"
+          default        = "24"
+        }
+      }
+    }
   }
 }
 

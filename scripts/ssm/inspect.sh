@@ -4,6 +4,7 @@
 # SSM (terraform/modules/ssm_documents turns this file into the document).
 # POSIX sh, takes no parameters, changes nothing.
 set -u
+export PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
 
 section() { printf '\n== %s\n' "$1"; }
 version_of() {
@@ -30,13 +31,23 @@ free -m 2>/dev/null
 
 section "runtime"
 version_of node --version
-version_of pm2 --version
+# PM2's version from its package (running `pm2` as root would start a root daemon).
+pm2_version=$(node -p "try { require(require('child_process').execSync('npm root -g').toString().trim() + '/pm2/package.json').version } catch { 'not installed' }" 2>/dev/null || echo "not installed")
+printf '%-8s %s\n' pm2 "$pm2_version"
 version_of nginx -v
 
 section "services"
-for s in nginx amazon-ssm-agent; do
+for s in nginx pm2-idp amazon-ssm-agent; do
   printf '%-18s %s\n' "$s" "$(systemctl is-active "$s" 2>/dev/null || true)"
 done
+printf '%-18s %s\n' "nginx /idp-health" "$(curl -fsS -m 3 http://127.0.0.1/idp-health 2>/dev/null || echo unreachable)"
+
+section "pm2 apps (user idp)"
+if systemctl is-active --quiet pm2-idp 2>/dev/null; then
+  runuser -u idp -- env HOME=/home/idp PM2_HOME=/home/idp/.pm2 pm2 list --no-color 2>/dev/null || echo "pm2 list failed"
+else
+  echo "pm2-idp service not running"
+fi
 
 section "releases (/var/www/idp)"
 if [ -d /var/www/idp ]; then

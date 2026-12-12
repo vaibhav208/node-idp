@@ -72,28 +72,31 @@ version_ge() {
 first_version() { printf '%s\n' "$1" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n 1; }
 
 # ---------------------------------------------------------------- AWS
+# idp_aws_env: export the AWS settings .env selects into the CURRENT shell.
+# Call it only inside a subshell: ( idp_aws_env; terraform ... ).
+idp_aws_env() {
+  local method region
+  method=$(env_get AWS_AUTH_METHOD)
+  region=$(env_get AWS_REGION)
+  unset AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE
+  export AWS_REGION="$region" AWS_DEFAULT_REGION="$region" AWS_PAGER=""
+  if [ "${method:-keys}" = keys ]; then
+    unset AWS_PROFILE
+    AWS_ACCESS_KEY_ID=$(env_get AWS_ACCESS_KEY_ID)
+    AWS_SECRET_ACCESS_KEY=$(env_get AWS_SECRET_ACCESS_KEY)
+    export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+  else
+    unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+    AWS_PROFILE=$(env_get AWS_PROFILE)
+    export AWS_PROFILE
+  fi
+}
+
 # idp_aws ARGS...: run the AWS CLI with the credentials .env selects.
 # Keys are exported inside a subshell only, so they never appear in argv,
 # in the caller's environment or in output.
 idp_aws() {
-  local method region
-  method=$(env_get AWS_AUTH_METHOD)
-  region=$(env_get AWS_REGION)
-  (
-    unset AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE
-    export AWS_REGION="$region" AWS_DEFAULT_REGION="$region" AWS_PAGER=""
-    if [ "${method:-keys}" = keys ]; then
-      unset AWS_PROFILE
-      AWS_ACCESS_KEY_ID=$(env_get AWS_ACCESS_KEY_ID)
-      AWS_SECRET_ACCESS_KEY=$(env_get AWS_SECRET_ACCESS_KEY)
-      export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-    else
-      unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-      AWS_PROFILE=$(env_get AWS_PROFILE)
-      export AWS_PROFILE
-    fi
-    aws "$@"
-  )
+  ( idp_aws_env; aws "$@" )
 }
 
 # ---------------------------------------------------------------- Terraform root
