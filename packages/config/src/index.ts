@@ -11,8 +11,10 @@ export {
   isDatabaseKey,
   isGitHubOAuthKey,
   isSessionKey,
+  isTelemetryKey,
   isWorkerKey,
   sessionEnv,
+  telemetryEnv,
   workerEnv,
 } from './schemas.ts';
 export type {
@@ -21,5 +23,6 @@ export type {
   DatabaseEnv,
   GitHubOAuthEnv,
   SessionEnv,
+  TelemetryEnv,
   WorkerEnv,
 } from './schemas.ts';

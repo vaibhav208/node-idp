@@ -4,6 +4,8 @@ import { z } from 'zod';
 export const appEnv = z.object({
   IDP_ENV: z.enum(['local', 'dev', 'prod']).default('local'),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error']).default('info'),
+  /** Directory for <service>.log files that Alloy ships to Loki (relative paths are from the repo root). Empty = stdout only. */
+  LOG_DIR: z.string().min(1).optional(),
   IDP_NAME_PREFIX: z
     .string()
     .regex(/^[a-z0-9-]{3,12}$/)
@@ -49,12 +51,19 @@ export const workerEnv = z.object({
   OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(10),
 });
 
+/** OpenTelemetry metrics. No endpoint = metrics off. Telegraf listens on 127.0.0.1:4317 (profile observability). */
+export const telemetryEnv = z.object({
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+  OTEL_METRIC_EXPORT_INTERVAL_MS: z.coerce.number().int().min(1000).max(300_000).default(10_000),
+});
+
 export type AppEnv = z.output<typeof appEnv>;
 export type DatabaseEnv = z.output<typeof databaseEnv>;
 export type ApiEnv = z.output<typeof apiEnv>;
 export type GitHubOAuthEnv = z.output<typeof githubOAuthEnv>;
 export type SessionEnv = z.output<typeof sessionEnv>;
 export type WorkerEnv = z.output<typeof workerEnv>;
+export type TelemetryEnv = z.output<typeof telemetryEnv>;
 
 /** Predicates for readEnvFile, so each process reads only its own keys. */
 export const isAppKey = (key: string): boolean => key in appEnv.shape;
@@ -63,3 +72,4 @@ export const isApiKey = (key: string): boolean => key in apiEnv.shape;
 export const isGitHubOAuthKey = (key: string): boolean => key in githubOAuthEnv.shape;
 export const isSessionKey = (key: string): boolean => key in sessionEnv.shape;
 export const isWorkerKey = (key: string): boolean => key in workerEnv.shape;
+export const isTelemetryKey = (key: string): boolean => key in telemetryEnv.shape;

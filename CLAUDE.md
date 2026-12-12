@@ -184,7 +184,8 @@ The sections above describe the **target** design; no platform code exists yet. 
 | M1.5 GitHub OAuth + roles (D30) | ✅ 2026-12-12: `@idp/domain` port `IdentityProvider`, `@idp/provider-github` (PKCE, `read:org`, org membership, token revoked at once), `identity.sessions` (HMAC of the cookie token only), API `/auth/*` and `/users`, `requireRole`, Origin check, audit events, web sign-in, route guard, admin Users page; 138 unit + 53 DB tests, protections mutation-checked; **real sign-in verified** (user `vaibhav208` = admin, 1 session with a 32-byte hash, audit trail, no revocation warning); needed the org to approve the OAuth app (Third-party access); CI green (run 49012405589); user to confirm |
 | M1.6 Worker (`apps/worker`, `@idp/events`, `@idp/queue`) | ✅ 2026-12-13: outbox relay (`SKIP LOCKED`, backoff, parking), pg-boss queue with retries and dead-letter queue, idempotent audit handler (D31); migration `outbox_relay`; 6 worker unit + 19 worker DB + 4 queue DB tests, all protections mutation-checked; **verified live** on the local DB (`pnpm worker:ping` → `audit.events`, clean SIGTERM); found and fixed a client/DB clock race; user to confirm |
 | M1.7a Observability stack (profile `observability`, D32) | ✅ 2026-12-13: Grafana 13.3.3, Loki 3.7.11, Alloy v1.22.1, Telegraf 1.40.4, InfluxDB 3.12.3 Core; `pnpm obs:init` / `obs:up`; verified: a log line written to `.logs/` is found in Loki with `service`/`level` labels, InfluxDB refuses unauthenticated writes, a written point is read back over SQL **and through Grafana**, both datasources healthy; user to confirm |
-| M1.7b–c apps ship logs + OTel metrics, dashboards; M1.8 pipeline engine | planned |
+| M1.7b Apps ship logs + OTel metrics | ✅ 2026-12-13: `LOG_DIR` writes `.logs/<service>.log` (Loki finds api and worker lines, no secrets in the files); `@idp/telemetry` (no-op without `OTEL_EXPORTER_OTLP_ENDPOINT`, never throws); API `http.server.request.duration`, worker `idp.outbox.events`, `idp.events.handled`, `idp.outbox.parked`, `idp.queue.dead_letters`; all read back from InfluxDB over SQL (through Grafana not re-checked); user to confirm |
+| M1.7c dashboards; M1.8 pipeline engine | planned |
 | Phases 2–9 | planned, see `PROJECT_STEPS.md` (Phase 9 = host the IDP on EC2, D26) |
 
 ### Open decisions
@@ -203,6 +204,7 @@ The sections above describe the **target** design; no platform code exists yet. 
 
 ## Known gotchas
 
+- A stale worker or API from an earlier run keeps consuming events: before a live check, list `ps -eo pid,command | grep "node src/main.ts"`.
 - Never name a package script `ping` (or other pnpm built-ins): `pnpm ping` runs pnpm's own command. The worker's script is `emit-ping`.
 - Outbox times must come from the **database** clock (`insertOutbox` uses raw SQL). Prisma's `@default(now())` is client-side, and the relay compares `available_at` with the DB's `now()`. `dbgenerated("CURRENT_TIMESTAMP")` can't be used: `prisma migrate diff` never sees it as equal to the DB default.
 - pg-boss's `getQueueStats` is a 60 s cache; count dead letters from the jobs.

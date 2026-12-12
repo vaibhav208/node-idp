@@ -1,5 +1,11 @@
 import { errorResponse, healthResponse, readinessResponse } from '@idp/contracts';
 import { createLogger, getLogContext } from '@idp/logger';
+import { startTelemetry } from '@idp/telemetry';
+import {
+  AggregationTemporality,
+  InMemoryMetricExporter,
+  PeriodicExportingMetricReader,
+} from '@opentelemetry/sdk-metrics';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { buildApp } from './app.ts';
@@ -235,5 +241,37 @@ describe('logging', () => {
     for (const line of logs.filter((l) => l.msg === 'incoming request')) {
       expect(JSON.stringify(line).match(/"requestId"/g)).toHaveLength(1);
     }
+  });
+});
+
+describe('request metrics', () => {
+  it('records duration by route pattern, method and status, never the raw URL', async () => {
+    const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
+    const reader = new PeriodicExportingMetricReader({ exporter, exportIntervalMillis: 60_000 });
+    const telemetry = startTelemetry({ serviceName: 'api', environment: 'local', reader });
+    const { app } = setup({ meter: telemetry.meter });
+
+    await app.inject({ method: 'GET', url: '/healthz?token=secret-value' });
+    await app.inject({ method: 'GET', url: '/nope/123' });
+    await telemetry.flush();
+
+    const metric = exporter
+      .getMetrics()
+      .flatMap((batch) => batch.scopeMetrics)
+      .flatMap((scope) => scope.metrics)
+      .find((m) => m.descriptor.name === 'http.server.request.duration');
+    const points = metric?.dataPoints.map((p) => p.attributes) ?? [];
+    expect(points).toContainEqual({
+      'http.request.method': 'GET',
+      'http.route': '/healthz',
+      'http.response.status_code': 200,
+    });
+    expect(points).toContainEqual({
+      'http.request.method': 'GET',
+      'http.route': 'unmatched',
+      'http.response.status_code': 404,
+    });
+    expect(JSON.stringify(points)).not.toContain('secret-value');
+    await telemetry.shutdown();
   });
 });

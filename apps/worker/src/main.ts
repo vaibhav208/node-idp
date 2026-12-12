@@ -1,31 +1,43 @@
 // Entry point: node src/main.ts (Node strips the types; no build step).
+import { fileURLToPath } from 'node:url';
 import {
   appEnv,
   ConfigError,
   databaseEnv,
   isAppKey,
   isDatabaseKey,
+  isTelemetryKey,
   isWorkerKey,
   loadConfig,
   readEnvFile,
+  telemetryEnv,
   workerEnv,
 } from '@idp/config';
 import { createPrismaClient, databaseUrl } from '@idp/db';
-import { createLogger } from '@idp/logger';
+import { createLogger, logFilePath } from '@idp/logger';
 import { createQueueClient } from '@idp/queue';
+import { startTelemetry } from '@idp/telemetry';
 import { createEventHandler } from './handler.ts';
 import { runLoop } from './loop.ts';
+import { createWorkerMetrics } from './metrics.ts';
 import { countParked, relayOnce } from './relay.ts';
 
 const ENV_FILE = new URL('../../../.env', import.meta.url);
-const needed = (key: string): boolean => isAppKey(key) || isDatabaseKey(key) || isWorkerKey(key);
+const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+/** `{ file }` when LOG_DIR is set, so the log file is written next to stdout. */
+const fileOption = (dir: string | undefined) => {
+  const file = logFilePath(dir, 'worker', REPO_ROOT);
+  return file === undefined ? {} : { file };
+};
+const needed = (key: string): boolean =>
+  isAppKey(key) || isDatabaseKey(key) || isWorkerKey(key) || isTelemetryKey(key);
 const PARKED_CHECK_MS = 60_000;
 
 function readConfig() {
   // Only the keys this process needs; exported shell variables win over .env.
   const fromShell = Object.fromEntries(Object.entries(process.env).filter(([key]) => needed(key)));
   return loadConfig(
-    { app: appEnv, db: databaseEnv, worker: workerEnv },
+    { app: appEnv, db: databaseEnv, worker: workerEnv, telemetry: telemetryEnv },
     { ...readEnvFile(ENV_FILE, needed), ...fromShell },
   );
 }
@@ -40,14 +52,25 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const logger = createLogger({ name: 'worker', level: config.app.LOG_LEVEL });
+  const logger = createLogger({
+    name: 'worker',
+    level: config.app.LOG_LEVEL,
+    ...fileOption(config.app.LOG_DIR),
+  });
+  const telemetry = startTelemetry({
+    serviceName: 'worker',
+    environment: config.app.IDP_ENV,
+    endpoint: config.telemetry.OTEL_EXPORTER_OTLP_ENDPOINT,
+    exportIntervalMs: config.telemetry.OTEL_METRIC_EXPORT_INTERVAL_MS,
+  });
+  const metrics = createWorkerMetrics(telemetry.meter);
   const url = databaseUrl(config.db);
   const prisma = createPrismaClient(url);
   const queue = createQueueClient({ connectionString: url, logger });
   const { OUTBOX_POLL_MS, OUTBOX_BATCH_SIZE, OUTBOX_MAX_ATTEMPTS } = config.worker;
 
   await queue.start();
-  await queue.consume(createEventHandler(prisma, logger));
+  await queue.consume(createEventHandler(prisma, logger, metrics));
 
   const stop = new AbortController();
   let lastParkedCheck = 0;
@@ -61,6 +84,7 @@ async function main(): Promise<void> {
         batchSize: OUTBOX_BATCH_SIZE,
         maxAttempts: OUTBOX_MAX_ATTEMPTS,
       });
+      metrics.relayRound(result);
       if (result.published + result.failed + result.rejected > 0) {
         logger.info(result, 'relay round');
       }
@@ -71,6 +95,7 @@ async function main(): Promise<void> {
           countParked(prisma, OUTBOX_MAX_ATTEMPTS),
           queue.deadLetterCount(),
         ]);
+        metrics.attention(parked, dead);
         if (parked > 0 || dead > 0) {
           logger.warn({ parkedInOutbox: parked, deadLettered: dead }, 'events need attention');
         }
@@ -90,6 +115,7 @@ async function main(): Promise<void> {
     relay
       .then(() => queue.stop())
       .then(() => prisma.$disconnect())
+      .then(() => telemetry.shutdown())
       .then(
         () => process.exit(0),
         (error: unknown) => {

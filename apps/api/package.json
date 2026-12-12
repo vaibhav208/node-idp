@@ -20,11 +20,13 @@
     "@idp/domain": "workspace:*",
     "@idp/logger": "workspace:*",
     "@idp/provider-github": "workspace:*",
+    "@idp/telemetry": "workspace:*",
     "fastify": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@idp/tooling": "workspace:*",
+    "@opentelemetry/sdk-metrics": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:",

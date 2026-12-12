@@ -4,6 +4,7 @@ import { healthResponse, readinessResponse } from '@idp/contracts';
 import type { ReadinessResponse } from '@idp/contracts';
 import { withLogContext } from '@idp/logger';
 import type { Logger } from '@idp/logger';
+import type { Meter } from '@idp/telemetry';
 import Fastify, { LogController } from 'fastify';
 import { createAuth } from './auth/routes.ts';
 import type { AuthOptions } from './auth/routes.ts';
@@ -20,6 +21,8 @@ export interface AppOptions {
   readonly readinessTimeoutMs?: number;
   /** Sign-in, sessions and roles. */
   readonly auth: AuthOptions;
+  /** OpenTelemetry meter; request metrics are recorded when set. */
+  readonly meter?: Meter;
 }
 
 /** Incoming X-Request-Id values are reused only if they look like an ID (no log injection). */
@@ -69,6 +72,24 @@ export function buildApp(options: AppOptions) {
     void reply.header('x-request-id', request.id);
     withLogContext({ requestId: request.id }, done);
   });
+
+  // Request duration, labelled by route pattern (never the raw URL, which can hold IDs).
+  const meter = options.meter;
+  if (meter) {
+    const duration = meter.createHistogram('http.server.request.duration', {
+      unit: 's',
+      description: 'Duration of handled HTTP requests',
+      advice: { explicitBucketBoundaries: [0.005, 0.025, 0.1, 0.25, 0.5, 1, 2.5, 5, 10] },
+    });
+    app.addHook('onResponse', (request, reply, done) => {
+      duration.record(reply.elapsedTime / 1000, {
+        'http.request.method': request.method,
+        'http.route': request.routeOptions.url ?? 'unmatched',
+        'http.response.status_code': reply.statusCode,
+      });
+      done();
+    });
+  }
 
   // Auth: cookies are parsed for every route, state-changing requests must be
   // same-origin, and routes opt in to a role with `auth.requireRole(role)`.

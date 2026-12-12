@@ -8,6 +8,10 @@ packages:
 catalog:
   '@eslint/js': 10.0.1
   '@fastify/cookie': 11.1.5
+  '@opentelemetry/api': 1.10.0
+  '@opentelemetry/exporter-metrics-otlp-grpc': 0.301.2
+  '@opentelemetry/resources': 3.1.1
+  '@opentelemetry/sdk-metrics': 3.1.1
   '@prisma/adapter-pg': 7.10.1
   '@prisma/client': 7.10.1
   '@tailwindcss/vite': 4.3.5
@@ -44,6 +48,8 @@ catalog:
 allowBuilds:
   '@prisma/engines': true
   prisma: true
+  # Its install script only sets up the protobuf CLI; the library (used by the OTLP exporter) doesn't need it.
+  protobufjs: false
 
 # Install exact versions when adding dependencies.
 saveExact: true

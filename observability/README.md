@@ -17,6 +17,7 @@ pnpm obs:ps | obs:logs | obs:down      # `obs:down` keeps the data volumes
 | InfluxDB 3.12 Core | 127.0.0.1:8181 | metrics; Core keeps about 72 h queryable by design, long-range history lives in Postgres |
 
 - **Logs:** apps write one JSON object per line (pino, secrets redacted before writing) to `.logs/<service>.log`; Alloy parses `level`, `service` and `time`.
+- **Metrics:** set `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317` in `.env`; the API and worker then send OpenTelemetry metrics through Telegraf (list in `packages/telemetry/README.md`). `LOG_DIR=.logs` turns on the log files.
 - **Auth:** InfluxDB runs with auth on (only `/health` is open). Its token lives in `.env` and in `observability/.secrets/influxdb-admin-token.json` (git-ignored, mode 600, mounted read-only into the container). Telegraf and Grafana read it from the environment.
 - **Reset:** `docker compose -f deploy/compose/compose.yaml --env-file .env --profile observability down -v` also deletes the data volumes.
 - On a Linux host (Phase 9) the token file must be readable by the container user; revisit then.

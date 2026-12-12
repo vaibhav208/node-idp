@@ -1,7 +1,10 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getLogContext, withLogContext } from './context.ts';
-import { createLogger } from './logger.ts';
+import { createLogger, logFilePath } from './logger.ts';
 
 function capture() {
   const lines: Record<string, unknown>[] = [];
@@ -92,5 +95,46 @@ describe('withLogContext', () => {
 
     expect(seen).toEqual(['a', 'b']);
     expect(getLogContext()).toEqual({});
+  });
+});
+
+describe('log file', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+  const tempDir = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idp-log-'));
+    dirs.push(dir);
+    return dir;
+  };
+
+  it('also appends redacted JSON lines to the file, creating its directory', async () => {
+    const file = join(tempDir(), 'nested', 'api.log');
+    const logger = createLogger({ name: 'api', file });
+    logger.info({ password: 'hunter2', user: 'a' }, 'to the file');
+
+    await vi.waitFor(() => {
+      expect(readFileSync(file, 'utf8')).toContain('to the file');
+    });
+    const line = JSON.parse(readFileSync(file, 'utf8').trim()) as Record<string, unknown>;
+    expect(line).toMatchObject({
+      service: 'api',
+      level: 'info',
+      user: 'a',
+      password: '[redacted]',
+    });
+    expect(readFileSync(file, 'utf8')).not.toContain('hunter2');
+  });
+});
+
+describe('logFilePath', () => {
+  it('puts <service>.log in the directory, relative to the base', () => {
+    expect(logFilePath('.logs', 'api', '/repo')).toBe('/repo/.logs/api.log');
+    expect(logFilePath('/var/log/idp', 'worker', '/repo')).toBe('/var/log/idp/worker.log');
+  });
+
+  it.each([undefined, '', '   '])('is undefined for %j (stdout only)', (dir) => {
+    expect(logFilePath(dir, 'api', '/repo')).toBeUndefined();
   });
 });

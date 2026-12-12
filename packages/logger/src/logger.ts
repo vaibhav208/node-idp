@@ -1,3 +1,5 @@
+import { dirname, resolve } from 'node:path';
+import { mkdirSync } from 'node:fs';
 import { pino } from 'pino';
 import type { DestinationStream, LevelWithSilent, Logger } from 'pino';
 import { getLogContext } from './context.ts';
@@ -40,8 +42,24 @@ export interface LoggerOptions {
   readonly level?: LevelWithSilent;
   /** Extra pino redact paths on top of REDACT_PATHS. */
   readonly redact?: readonly string[];
-  /** Where to write; defaults to stdout (collected by Alloy into Loki). */
+  /** Where to write; defaults to stdout. */
   readonly destination?: DestinationStream;
+  /**
+   * Also append every line to this file (the directory is created). Alloy tails
+   * it into Loki. Ignored when `destination` is given.
+   */
+  readonly file?: string;
+}
+
+function defaultDestination(file: string | undefined): DestinationStream {
+  const stdout = pino.destination(1);
+  if (file === undefined) return stdout;
+  mkdirSync(dirname(file), { recursive: true });
+  // Asynchronous file writes: a slow disk never blocks a request.
+  return pino.multistream([
+    { stream: stdout },
+    { stream: pino.destination({ dest: file, sync: false }) },
+  ]);
 }
 
 /** JSON logger: ISO time, string levels, redaction, and the current withLogContext fields. */
@@ -61,6 +79,19 @@ export function createLogger(options: LoggerOptions): Logger {
         return Object.fromEntries(Object.entries(context).filter(([key]) => !(key in bound)));
       },
     },
-    options.destination ?? pino.destination(1),
+    options.destination ?? defaultDestination(options.file),
   );
+}
+
+/**
+ * Where a service writes its log file: `<dir>/<service>.log`, with a relative
+ * `dir` taken from `baseDir` (the repo root). Undefined when `dir` is unset or empty.
+ */
+export function logFilePath(
+  dir: string | undefined,
+  service: string,
+  baseDir: string,
+): string | undefined {
+  if (dir === undefined || dir.trim() === '') return undefined;
+  return resolve(baseDir, dir.trim(), `${service}.log`);
 }

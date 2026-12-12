@@ -18,10 +18,12 @@
     "@idp/db": "workspace:*",
     "@idp/events": "workspace:*",
     "@idp/logger": "workspace:*",
-    "@idp/queue": "workspace:*"
+    "@idp/queue": "workspace:*",
+    "@idp/telemetry": "workspace:*"
   },
   "devDependencies": {
     "@idp/tooling": "workspace:*",
+    "@opentelemetry/sdk-metrics": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:",
