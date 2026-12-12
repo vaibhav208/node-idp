@@ -73,13 +73,15 @@
 ### M0.3: Shared AWS infrastructure (one Terraform root)
 - `terraform/config.tf` parses `../.env`, with preconditions and `allowed_account_ids`.
 - Modules: `state_backend`, `artifacts` (S3), `network` (VPC, public/private subnets, S3 gateway endpoint), `nat_instance` / `nat_gateway` (chosen by `NAT_MODE`), `node_host` (IAM instance profile), `platform_iam` (operator role, scoped to the tag `idp:role=node-host`), `github_oidc`, `ssm_documents` (built from `scripts/*.sh`), and the permissions boundary `idp-apps-boundary`.
-- `scripts/verify-platform.sh`: read-only checks.
+- A monthly budget with email alerts, and `scripts/teardown.sh` to delete everything again (D27).
+- `scripts/verify-platform.sh`: read-only checks, including IAM policy simulations of the guardrails.
 
 ```bash
 cd terraform && terraform init && terraform validate && terraform plan && terraform apply
 cd .. && bash scripts/verify-platform.sh
+bash scripts/teardown.sh --plan      # deletion preview; full teardown: bash scripts/teardown.sh
 ```
-**Done when:** the plan shows only creates, the apply succeeds and the verify script passes.
+**Done when:** the plan shows only creates, the apply succeeds, the verify script passes, and a teardown followed by a fresh apply both work.
 
 ### M0.4a: First private server `web-1`
 - Per-server stack `terraform/per-server/ec2-node-host` (S3 state, `use_lockfile`), plus `scripts/tf.sh` and `scripts/ssm-run.sh`.

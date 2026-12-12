@@ -1,0 +1,131 @@
+# Shared AWS infrastructure for the IDP (M0.3). One `terraform apply` here
+# creates everything; `bash scripts/teardown.sh` removes all of it again.
+
+data "aws_availability_zones" "available" {
+  state = "available"
+  filter {
+    name   = "opt-in-status"
+    values = ["opt-in-not-required"]
+  }
+}
+
+locals {
+  azs = slice(sort(data.aws_availability_zones.available.names), 0, local.az_count)
+}
+
+# ---------------------------------------------------------------- S3
+module "state_backend" {
+  source = "./modules/s3_bucket"
+
+  name          = "${local.prefix}-tfstate-${local.account_id}-${local.region}"
+  purpose       = "Terraform state of the per-server and per-app stacks"
+  force_destroy = local.force_destroy_buckets
+  # Keep old state versions for 90 days so a bad apply can be rolled back.
+  noncurrent_version_days = 90
+}
+
+module "artifacts" {
+  source = "./modules/s3_bucket"
+
+  name                    = "${local.prefix}-artifacts-${local.account_id}-${local.region}"
+  purpose                 = "Build artifacts uploaded by CI and deployed to servers (D18)"
+  force_destroy           = local.force_destroy_buckets
+  noncurrent_version_days = 7
+  expire_days             = local.artifact_retention_days
+}
+
+# ---------------------------------------------------------------- network (D21)
+module "network" {
+  source = "./modules/network"
+
+  name     = local.prefix
+  vpc_cidr = local.vpc_cidr
+  azs      = local.azs
+}
+
+module "nat_instance" {
+  source = "./modules/nat_instance"
+  count  = local.nat_mode == "instance" ? 1 : 0
+
+  name                   = local.prefix
+  vpc_id                 = module.network.vpc_id
+  vpc_cidr               = local.vpc_cidr
+  subnet_id              = module.network.public_subnet_ids[0]
+  private_route_table_id = module.network.private_route_table_id
+  instance_type          = local.nat_instance_type
+  internet_route_id      = module.network.internet_route_id
+}
+
+module "nat_gateway" {
+  source = "./modules/nat_gateway"
+  count  = local.nat_mode == "gateway" ? 1 : 0
+
+  name                   = local.prefix
+  subnet_id              = module.network.public_subnet_ids[0]
+  private_route_table_id = module.network.private_route_table_id
+  internet_route_id      = module.network.internet_route_id
+}
+
+# ---------------------------------------------------------------- IAM
+module "node_host" {
+  source = "./modules/node_host"
+
+  name          = local.prefix
+  artifacts_arn = module.artifacts.arn
+}
+
+module "platform_iam" {
+  source = "./modules/platform_iam"
+
+  name            = local.prefix
+  account_id      = local.account_id
+  region          = local.region
+  document_prefix = local.document_prefix
+  artifacts_arn   = module.artifacts.arn
+}
+
+module "github_oidc" {
+  source = "./modules/github_oidc"
+}
+
+# ---------------------------------------------------------------- SSM Documents
+module "ssm_documents" {
+  source = "./modules/ssm_documents"
+
+  documents = {
+    "${local.document_prefix}-Inspect" = {
+      description     = "IDP: read-only report of a node host (OS, disk, memory, Node, PM2, Nginx, releases)"
+      script          = file("${path.root}/../scripts/ssm/inspect.sh")
+      timeout_seconds = 60
+    }
+  }
+}
+
+# ---------------------------------------------------------------- cost guard
+resource "aws_budgets_budget" "monthly" {
+  count = local.budget_usd > 0 ? 1 : 0
+
+  name         = "${local.prefix}-monthly"
+  budget_type  = "COST"
+  limit_amount = tostring(local.budget_usd)
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+
+  # Whole account, not just tagged resources: any surprise cost should alert.
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 80
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "ACTUAL"
+    subscriber_email_addresses = sensitive([local.budget_email])
+  }
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "FORECASTED"
+    subscriber_email_addresses = sensitive([local.budget_email])
+  }
+
+  depends_on = [terraform_data.config_check]
+}

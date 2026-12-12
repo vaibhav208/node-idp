@@ -1,6 +1,6 @@
 # CLAUDE.md: IDP for Node.js apps
 
-Context for Claude when working in this repository. Read this first, then `docs/ARCHITECTURE.md` (v0.4) for the full design and decision log (D1–D26; D-numbers marked *Reconstructed* still need the owner's review).
+Context for Claude when working in this repository. Read this first, then `docs/ARCHITECTURE.md` (v0.4) for the full design and decision log (D1–D27; D-numbers marked *Reconstructed* still need the owner's review).
 
 ## What this is
 
@@ -44,7 +44,7 @@ The project is public on GitHub and will be written up on Medium, so **everythin
 
 ## Repository layout
 
-Folders still holding only a placeholder README name the milestone that fills them. Filled so far: `packages/{tooling,config,logger,db,contracts}`, `apps/api`, `deploy/compose` (Postgres only), `.github/workflows/ci-platform.yml`, `scripts/` (M0.2).
+Folders still holding only a placeholder README name the milestone that fills them. Filled so far: `packages/{tooling,config,logger,db,contracts}`, `apps/api`, `deploy/compose` (Postgres only), `.github/workflows/ci-platform.yml`, `scripts/` (M0.2, M0.3), `terraform/` root and modules (M0.3).
 
 ```
 apps/                web, api, worker, tf-runner                          (M1.3–M1.6, Phase 3)
@@ -138,6 +138,7 @@ bash scripts/tf.sh apply -s ec2-node-host -i web-1
 # run an IDP SSM Document on a server (operator role, by idp:server tag)
 bash scripts/ssm-run.sh ...
 bash scripts/verify-platform.sh      # read-only checks of IAM, buckets, guardrails
+bash scripts/teardown.sh [--plan|--check]   # delete ALL root-stack AWS resources, then list leftovers (D27)
 ```
 
 ## Terraform notes
@@ -145,7 +146,9 @@ bash scripts/verify-platform.sh      # read-only checks of IAM, buckets, guardra
 - `terraform/config.tf` parses `../.env` into locals (it handles CRLF, quotes, inline comments and `export`), and `terraform_data.config_check` preconditions validate it. There's no tfvars file for the root.
 - With `keys` auth the provider reads the access key from `.env`. `allowed_account_ids = [AWS_ACCOUNT_ID]` protects against touching the wrong account.
 - Root state is **local** (`terraform/terraform.tfstate`, git-ignored) because the root creates the state bucket. Per-server stacks use S3 state `stacks/<stack>/<name>.tfstate` with `use_lockfile = true`.
-- Root modules: `state_backend`, `artifacts`, `node_host`, `platform_iam`, `github_oidc`, `ssm_documents` (built from `scripts/*.sh` via `jsonencode`), `network`, `nat_instance` / `nat_gateway` (via `count` on `NAT_MODE`).
+- Root modules: `state_backend` and `artifacts` (both `modules/s3_bucket`), `node_host`, `platform_iam`, `github_oidc`, `ssm_documents` (built from `scripts/*.sh` via `jsonencode`), `network`, `nat_instance` / `nat_gateway` (via `count` on `NAT_MODE`).
+- `config.tf` reads `.env` as a sensitive value and unmarks only the keys in `local.public_keys` (each value separately: `nonsensitive()` on a map only removes the outer mark). Add new keys there. `-var env_file=...` plans against another file.
+- Everything is tagged `idp:project=<prefix>` and must stay deletable: `scripts/teardown.sh` (D27). New billable resources need a teardown path and a cost note in `terraform/README.md`.
 - **Never use module-level `depends_on`**: it defers data sources and can force replacements. Use resource-level `depends_on` through a `terraform_data` carrier (see `nat-instance`).
 - On Free Plan accounts only Free Tier–eligible instance types work (t3.micro, t3.small, t4g.micro, t4g.small, c7i-flex.large, m7i-flex.large, ...). NAT instance default: `t4g.micro`.
 - `RunInstances` → "account is currently blocked" means **AWS account verification**, not a code problem: open an Account and billing support case (free).
@@ -162,7 +165,8 @@ The sections above describe the **target** design; no platform code exists yet. 
 | M0.2 Mac toolchain (`setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh`, `scripts/Brewfile`, `scripts/lib/common.sh`) | ✅ 2026-12-12: `verify-prereqs.sh` passes on the Mac (all tools, `.env`, AWS identity, EC2, gh); shellcheck clean; user to confirm |
 | M1.1 Monorepo foundation | ✅ 2026-12-12: `pnpm install && pnpm check` green (13 unit tests), layering rules proven with planted violations, `pnpm db:up` (Postgres 18.7, 127.0.0.1, `uuidv7()` works), actionlint + shellcheck clean; **CI green on GitHub** (run 48969210450, commit 6aff080; runner shellcheck 0.9.0); user to confirm |
 | M1.2 DB schema | ✅ 2026-12-12: 10 tables in 5 schemas, CHECKs + append-only audit trigger, `db:migrate/status/check` (exit 2 on drift, proven), 36 DB tests + 3 unit tests green, **CI green on GitHub** (run 48970343922: jobs `check` and `db`, 36/36 DB tests on a Postgres 18 service); user to confirm |
-| M0.3 Shared AWS infra · M0.4a–c servers, ALB, OIDC deploy | planned (needs A1; M0.4b needs **D23**) |
+| M0.3 Shared AWS infra | code done 2026-12-12: 49 resources, `terraform validate` + `plan` (only creates) verified with a placeholder budget email, shellcheck/actionlint clean, verify/teardown read-only modes run; **user to set `BUDGET_ALERT_EMAIL`, then approve `apply`**; then teardown + re-apply to prove D27 |
+| M0.4a–c servers, ALB, OIDC deploy | planned (M0.4b needs **D23**) |
 | M1.3 Fastify API (+ @idp/contracts) | ✅ 2026-12-12: /healthz, /readyz (DB check with timeout), request IDs in all logs, structured errors that never echo input, response contracts enforced; 15 API tests; smoke-tested with plain node (DB down → 503, SIGTERM clean, bad config → exit 1); **CI green on GitHub** (run 48971070739, incl. API smoke test on Linux); user to confirm |
 | M1.4–M1.8 web, OAuth, worker, observability, pipeline engine | planned |
 | Phases 2–9 | planned, see `PROJECT_STEPS.md` (Phase 9 = host the IDP on EC2, D26) |
@@ -176,8 +180,8 @@ The sections above describe the **target** design; no platform code exists yet. 
 ### Next steps, in order
 
 1. User: confirm M0.1 (review the Reconstructed D-numbers, pick a licence) and M0.2; add MFA to the IAM user and a budget alert.
-2. M1.4 React shell (after the user confirms M1.3), or M0.3 shared AWS infrastructure once the budget alert exists.
-3. M0.3 shared AWS infrastructure (the account is active now, so it can come earlier if wanted).
+2. M0.3: user sets `BUDGET_ALERT_EMAIL` (and fixes `GITHUB_PLATFORM_REPO` to `vaibhav208/node-idp`), then `terraform apply`, `verify-platform.sh`, teardown test.
+3. M0.4a first private server `web-1`, then M1.4 React shell.
 4. Commits are made locally; the user pushes.
 
 ## Known gotchas

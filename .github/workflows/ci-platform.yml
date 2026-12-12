@@ -32,7 +32,30 @@ jobs:
       - name: shellcheck
         run: |
           shellcheck --version | sed -n 2p
-          shellcheck scripts/*.sh scripts/lib/*.sh
+          shellcheck scripts/*.sh scripts/lib/*.sh scripts/ssm/*.sh
+
+  terraform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+
+      # No AWS access in CI: format, and validate the configuration offline.
+      # (Without a .env, config.tf still parses; preconditions only run in plan.)
+      - name: terraform fmt
+        run: terraform -chdir=terraform fmt -check -recursive -diff
+
+      - name: terraform validate
+        run: |
+          terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=terraform validate
 
   db:
     runs-on: ubuntu-24.04

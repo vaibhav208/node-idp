@@ -104,7 +104,10 @@ PostgreSQL 18, **one schema per module**, IDs from `uuidv7()`.
 | `node_host` | Instance role and profile for node hosts (SSM core, read artifacts) |
 | `platform_iam` | Operator role (SSM on `idp:role=node-host` only), `idp-apps-boundary` (D22) |
 | `github_oidc` | GitHub OIDC identity provider |
-| `ssm_documents` | Versioned IDP SSM Documents built from `scripts/*.sh` |
+| `ssm_documents` | Versioned IDP SSM Documents built from `scripts/ssm/*.sh` |
+| budget | Monthly AWS budget with email alerts (D27) |
+
+`state_backend` and `artifacts` both use `modules/s3_bucket` (versioned, SSE-S3, public access blocked, TLS-only policy). Everything carries the tags `idp:project`, `idp:managed-by=terraform` and `idp:stack`, and `scripts/teardown.sh` removes it all again (D27).
 
 **Per-server and per-app stacks** (`terraform/per-server/`, S3 state `stacks/<stack>/<name>.tfstate`):
 
@@ -141,7 +144,7 @@ Server layout: `/var/www/idp/<app>/{releases/<sha>, shared/, current → release
 | M0.2 | Mac toolchain: `setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh` | ✅ verified on the Mac, awaiting confirmation |
 | M1.1 | Monorepo foundation: tooling, config, logger, Compose Postgres, CI | ✅ `pnpm check` green locally and in CI, awaiting confirmation |
 | M1.2 | DB schema, migrations, DB tests | ✅ green locally and in CI, awaiting confirmation |
-| M0.3 | Shared AWS infrastructure (root stack), `verify-platform.sh` | planned (needs A1) |
+| M0.3 | Shared AWS infrastructure (root stack), `verify-platform.sh`, `teardown.sh`, budget (D27) | code done 2026-12-12, plan verified; apply pending |
 | M0.4a | Private server `web-1`, SSM Inspect and BootstrapHost | planned |
 | M0.4b | Shared ALB, deploy SSM Documents, hello-world, rollback | planned (needs D23) |
 | M0.4c | Public-IP variant, real OIDC deploy from a repo | planned |
@@ -188,6 +191,7 @@ Status values: **Accepted** (recorded in `CLAUDE.md`), **Reconstructed** (rebuil
 | D24 | **Development machine is macOS (Apple Silicon)** with tools from Homebrew, replacing WSL2. Scripts must work with BSD and GNU tools. *(new, 2026-12-12)* | Accepted |
 | D25 | **Platform repo** is `vaibhav208/node-idp`, owned by the user account rather than the org. `GITHUB_PLATFORM_REPO` holds `owner/name`, and the OIDC trust pins `job_workflow_ref:<platform-owner>/<platform-repo>/.github/workflows/node-deploy.yml@refs/tags/modules-v*`. App repos are still created in `GITHUB_ORG`. Renaming or moving the platform repo breaks every app deploy role until its trust is recreated. *(new, 2026-12-12)* | Accepted |
 | D26 | **Where the IDP runs:** built and used **locally** (Docker Compose on the Mac) until it works end to end; while local it already creates real AWS servers and GitHub repos. Then (Phase 9) it runs as **one application on one EC2 host** in a **private subnet behind an ALB in the public subnets**. Size from `IDP_HOST_INSTANCE_TYPE`, default `t3.small` (2 GB + swap, Free Tier–eligible); `t3.micro` is too small for the stack and `t2` isn't Free Tier–eligible on new accounts. The host uses an IAM instance role (no keys on the server) and is tagged `idp:role=platform`, never `node-host`, so app deploys and operator commands can't target it. The observability profile stays off on this host unless it is resized. App servers are unchanged: each app goes on the server chosen in the IDP (D2). To decide in Phase 9: allowed ingress (your IP vs anyone), HTTPS and a domain (with D23), and a shared vs separate ALB. *(new, 2026-12-12)* | Accepted |
+| D27 | **Cost guard and full teardown:** every AWS resource is created by Terraform and tagged `idp:project=<prefix>`. The root stack creates a monthly budget (`BUDGET_MONTHLY_USD`, alerts to `BUDGET_ALERT_EMAIL` at 80% actual and 100% forecast) and `plan` fails without the email unless the budget is turned off. Buckets use `force_destroy` from `FORCE_DESTROY_BUCKETS` (default `true`). `scripts/teardown.sh` destroys the root stack, refuses while per-server stacks still have state, and then reports anything still tagged or under IAM path `/idp/`. The NAT instance uses `cpu_credits = standard`, so burstable CPU can't bill extra. *(new, 2026-12-12)* | Accepted |
 
 ### Other open points
 
