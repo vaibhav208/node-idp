@@ -114,8 +114,9 @@ elif [ "$(env_get AWS_AUTH_METHOD)" != keys ]; then
 else
   profile=$(env_get AWS_PROFILE); profile=${profile:-idp}
   region=$(env_get AWS_REGION)
-  [ -n "$(env_get AWS_ACCESS_KEY_ID)" ] && [ -n "$(env_get AWS_SECRET_ACCESS_KEY)" ] \
-    || die "AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY is empty in .env"
+  if [ -z "$(env_get AWS_ACCESS_KEY_ID)" ] || [ -z "$(env_get AWS_SECRET_ACCESS_KEY)" ]; then
+    die "AWS_ACCESS_KEY_ID or AWS_SECRET_ACCESS_KEY is empty in .env"
+  fi
   [ -n "$region" ] || die "AWS_REGION is empty in .env"
   case $profile in *[!A-Za-z0-9_.-]*) die "AWS_PROFILE may contain only letters, digits, _ . -" ;; esac
 
