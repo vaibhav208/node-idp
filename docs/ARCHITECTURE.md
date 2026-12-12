@@ -139,7 +139,7 @@ Server layout: `/var/www/idp/<app>/{releases/<sha>, shared/, current → release
 | A1, A2 | New AWS account (ap-south-1), GitHub org + platform repo | ✅ done (IAM-user MFA and budget alert pending) |
 | **M0.1** | This document, repo scaffold, `.env.example`, ignore rules | ✅ delivered (licence: MIT), awaiting confirmation |
 | M0.2 | Mac toolchain: `setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh` | ✅ verified on the Mac, awaiting confirmation |
-| M1.1 | Monorepo foundation: tooling, config, logger, Compose Postgres, CI | ✅ `pnpm check` green, awaiting confirmation |
+| M1.1 | Monorepo foundation: tooling, config, logger, Compose Postgres, CI | ✅ `pnpm check` green locally and in CI, awaiting confirmation |
 | M1.2 | DB schema, migrations, DB tests | planned |
 | M0.3 | Shared AWS infrastructure (root stack), `verify-platform.sh` | planned (needs A1) |
 | M0.4a | Private server `web-1`, SSM Inspect and BootstrapHost | planned |
