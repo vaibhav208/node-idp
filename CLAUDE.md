@@ -1,6 +1,6 @@
 # CLAUDE.md: IDP for Node.js apps
 
-Context for Claude when working in this repository. Read this first, then `docs/ARCHITECTURE.md` (v0.4) for the full design and decision log (D1–D25; D-numbers marked *Reconstructed* still need the owner's review).
+Context for Claude when working in this repository. Read this first, then `docs/ARCHITECTURE.md` (v0.4) for the full design and decision log (D1–D26; D-numbers marked *Reconstructed* still need the owner's review).
 
 ## What this is
 
@@ -28,6 +28,7 @@ The project is public on GitHub and will be written up on Medium, so **everythin
 
 ## Architecture in one screen
 
+- **Where the IDP runs (D26):** locally first; later (Phase 9) one EC2 host (`t3.small`) in a private subnet behind the ALB, with an instance role and the tag `idp:role=platform`. Apps go on the servers chosen in the IDP.
 - **Modular monolith**, run with Docker Compose: `web` (React + Vite + TS + Tailwind), `api` (Fastify + Zod), `worker` (pg-boss), `tf-runner` (Terraform jobs), PostgreSQL. Profile `observability`: Grafana, InfluxDB 3 Core, Telegraf, Loki, Grafana Alloy.
 - **Ports and adapters:** `@idp/domain` defines the interfaces; `packages/providers/*` implement them (GitHub, AWS EC2/SSM/IAM, Terraform, Node/PM2, Nginx).
 - **Domain events** through a transactional outbox; **one Postgres schema per module**; contract-first API (`@idp/contracts`).
@@ -161,7 +162,7 @@ The sections above describe the **target** design; no platform code exists yet. 
 | M1.1 Monorepo foundation · M1.2 DB schema | planned |
 | M0.3 Shared AWS infra · M0.4a–c servers, ALB, OIDC deploy | planned (needs A1; M0.4b needs **D23**) |
 | M1.3–M1.8 API, web, OAuth, worker, observability, pipeline engine | planned |
-| Phases 2–8 | planned, see `PROJECT_STEPS.md` |
+| Phases 2–9 | planned, see `PROJECT_STEPS.md` (Phase 9 = host the IDP on EC2, D26) |
 
 ### Open decisions
 

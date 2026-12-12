@@ -48,7 +48,7 @@ The project is public and must be runnable by a stranger. Everything account-, o
    AWS: VPC · ALB · EC2 node hosts (PM2+Nginx) · SSM · S3 (state, artifacts) · IAM (OIDC)
 ```
 
-- The platform runs locally or on one host with **Docker Compose**: `web`, `api`, `worker`, `tf-runner` and `postgres`. The `observability` profile adds Grafana, Loki, Alloy, Telegraf and InfluxDB 3 Core.
+- The platform is built and used **locally** first. Once it works end to end, it moves to **one EC2 host** in a private subnet behind the ALB (D26). Either way it runs with **Docker Compose**: `web`, `api`, `worker`, `tf-runner` and `postgres`. The `observability` profile adds Grafana, Loki, Alloy, Telegraf and InfluxDB 3 Core.
 - GitHub Actions builds each app, uploads the tested artifact to the S3 artifacts bucket, and then deploys it through SSM (D18).
 
 ## 5. Modules and code layering
@@ -153,6 +153,7 @@ Server layout: `/var/www/idp/<app>/{releases/<sha>, shared/, current → release
 | Phase 6 | Review and Apply | planned |
 | Phase 7 | Dashboard (status, history, rollback, logs, metrics) | planned |
 | Phase 8 | Hardening | planned |
+| Phase 9 | Host the IDP on EC2: one `t3.small` in a private subnet behind the ALB, instance role instead of keys (D26) | planned |
 
 ## 11. Decision log
 
@@ -185,6 +186,7 @@ Status values: **Accepted** (recorded in `CLAUDE.md`), **Reconstructed** (rebuil
 | D23 | **App addressing through the ALB without a domain** (path-based on the ALB DNS name vs buying a domain) and **allowed ingress CIDRs** (user's IP vs anyone; `INGRESS_CIDRS`). Must be decided before M0.4b. | Open |
 | D24 | **Development machine is macOS (Apple Silicon)** with tools from Homebrew, replacing WSL2. Scripts must work with BSD and GNU tools. *(new, 2026-12-12)* | Accepted |
 | D25 | **Platform repo** is `vaibhav208/node-idp`, owned by the user account rather than the org. `GITHUB_PLATFORM_REPO` holds `owner/name`, and the OIDC trust pins `job_workflow_ref:<platform-owner>/<platform-repo>/.github/workflows/node-deploy.yml@refs/tags/modules-v*`. App repos are still created in `GITHUB_ORG`. Renaming or moving the platform repo breaks every app deploy role until its trust is recreated. *(new, 2026-12-12)* | Accepted |
+| D26 | **Where the IDP runs:** built and used **locally** (Docker Compose on the Mac) until it works end to end; while local it already creates real AWS servers and GitHub repos. Then (Phase 9) it runs as **one application on one EC2 host** in a **private subnet behind an ALB in the public subnets**. Size from `IDP_HOST_INSTANCE_TYPE`, default `t3.small` (2 GB + swap, Free Tier–eligible); `t3.micro` is too small for the stack and `t2` isn't Free Tier–eligible on new accounts. The host uses an IAM instance role (no keys on the server) and is tagged `idp:role=platform`, never `node-host`, so app deploys and operator commands can't target it. The observability profile stays off on this host unless it is resized. App servers are unchanged: each app goes on the server chosen in the IDP (D2). To decide in Phase 9: allowed ingress (your IP vs anyone), HTTPS and a domain (with D23), and a shared vs separate ALB. *(new, 2026-12-12)* | Accepted |
 
 ### Other open points
 

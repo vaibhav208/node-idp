@@ -113,7 +113,7 @@ cd .. && bash scripts/verify-platform.sh
 | **M1.7** Observability | Compose profile `observability`: Grafana, Loki, Alloy, Telegraf, InfluxDB 3 Core, starter dashboards |
 | **M1.8** Pipeline modules + engine | `module.yaml` + schema, catalogue loader, resolver, workflow generator, actionlint in tests, reusable `node-deploy.yml` tagged `modules-v*` |
 
-## Stage E: Product phases 2–8
+## Stage E: Product phases 2–9
 
 | Phase | Deliverable |
 |---|---|
@@ -124,6 +124,7 @@ cd .. && bash scripts/verify-platform.sh
 | 6 · Review + Apply | Review = TF plan + workflow diff; Apply = OIDC role → push workflow → run pipeline → track |
 | 7 · Dashboard | Status, deploy history, rollback, logs (Loki), metrics |
 | 8 · Hardening | Least-privilege review, rate limits, backups, root TF state in S3, security review |
+| 9 · Host the IDP on EC2 (D26) | One `t3.small` (2 GB + swap) in a private subnet behind the ALB, running the Compose stack; IAM instance role (no keys), tag `idp:role=platform`; decide ingress CIDRs, HTTPS/domain and shared vs separate ALB; move the local Postgres data across |
 
 ## Stage F: Release
 - A README that a stranger can follow on macOS (and Linux) using only `.env.example`.
