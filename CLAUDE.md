@@ -44,7 +44,7 @@ The project is public on GitHub and will be written up on Medium, so **everythin
 
 ## Repository layout
 
-Folders still holding only a placeholder README name the milestone that fills them. Filled so far: `packages/{tooling,config,logger,db}`, `deploy/compose` (Postgres only), `.github/workflows/ci-platform.yml`, `scripts/` (M0.2).
+Folders still holding only a placeholder README name the milestone that fills them. Filled so far: `packages/{tooling,config,logger,db,contracts}`, `apps/api`, `deploy/compose` (Postgres only), `.github/workflows/ci-platform.yml`, `scripts/` (M0.2).
 
 ```
 apps/                web, api, worker, tf-runner                          (M1.3–M1.6, Phase 3)
@@ -86,7 +86,7 @@ contracts, config, logger, tooling → nothing
 - Node ≥ 22.13 (install Node 24 LTS via fnm on the Mac; CI uses 24). **pnpm 12.22.0** (`packageManager`), Turborepo 2.11.
 - **TypeScript 6.0.3.** TypeScript 7 exists, but typescript-eslint supports only < 6.1. Don't upgrade until it does.
 - ESLint 10 (flat config, type-aware), Prettier 3, Vitest 5, dependency-cruiser 18. All external versions live in the **pnpm catalog** in `pnpm-workspace.yaml` (packages use `"catalog:"`).
-- **pnpm 12 holds back very new releases** (supply-chain age gate). Pin a version that is a few days old instead of adding `minimumReleaseAgeExclude` (that is why ESLint is 10.16.0, not 10.17.0).
+- **pnpm 12 holds back very new releases** (supply-chain age gate). Pin a version that is a few days old instead of adding `minimumReleaseAgeExclude` (that is why ESLint is 10.16.0, not 10.17.0). Adding an exception weakens a supply-chain control: it is **the owner's decision**, never Claude's. For a security release, prefer waiting the ~1 day the gate needs (as with fastify 5.12.9, a security fix, installed once it was a day old).
 - **Prisma 7.10.1** (stable). npm's `latest` tag points at an 8.0 RC; don't use it. Prisma 7 specifics: `prisma.config.ts`, generator `prisma-client` with `output = ../src/generated/prisma` (git-ignored), `@prisma/adapter-pg` driver adapter, datasource URL in the config (not in the schema).
 - Postgres **18** (`postgres:18-alpine`); IDs are `uuidv7()`.
 - Terraform ≥ 1.10 (S3 native locking), AWS provider via `.env`.
@@ -163,7 +163,8 @@ The sections above describe the **target** design; no platform code exists yet. 
 | M1.1 Monorepo foundation | ✅ 2026-12-12: `pnpm install && pnpm check` green (13 unit tests), layering rules proven with planted violations, `pnpm db:up` (Postgres 18.7, 127.0.0.1, `uuidv7()` works), actionlint + shellcheck clean; **CI green on GitHub** (run 48969210450, commit 6aff080; runner shellcheck 0.9.0); user to confirm |
 | M1.2 DB schema | ✅ 2026-12-12: 10 tables in 5 schemas, CHECKs + append-only audit trigger, `db:migrate/status/check` (exit 2 on drift, proven), 36 DB tests + 3 unit tests green, **CI green on GitHub** (run 48970343922: jobs `check` and `db`, 36/36 DB tests on a Postgres 18 service); user to confirm |
 | M0.3 Shared AWS infra · M0.4a–c servers, ALB, OIDC deploy | planned (needs A1; M0.4b needs **D23**) |
-| M1.3–M1.8 API, web, OAuth, worker, observability, pipeline engine | planned |
+| M1.3 Fastify API (+ @idp/contracts) | ✅ 2026-12-12: /healthz, /readyz (DB check with timeout), request IDs in all logs, structured errors that never echo input, response contracts enforced; 15 API tests; smoke-tested with plain node (DB down → 503, SIGTERM clean, bad config → exit 1); CI smoke step added (pending first run); user to confirm |
+| M1.4–M1.8 web, OAuth, worker, observability, pipeline engine | planned |
 | Phases 2–9 | planned, see `PROJECT_STEPS.md` (Phase 9 = host the IDP on EC2, D26) |
 
 ### Open decisions
@@ -175,7 +176,7 @@ The sections above describe the **target** design; no platform code exists yet. 
 ### Next steps, in order
 
 1. User: confirm M0.1 (review the Reconstructed D-numbers, pick a licence) and M0.2; add MFA to the IAM user and a budget alert.
-2. M1.3 Fastify API (after the user confirms M1.2), or M0.3 shared AWS infrastructure.
+2. M1.4 React shell (after the user confirms M1.3), or M0.3 shared AWS infrastructure once the budget alert exists.
 3. M0.3 shared AWS infrastructure (the account is active now, so it can come earlier if wanted).
 4. Commits are made locally; the user pushes.
 

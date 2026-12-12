@@ -1,0 +1,93 @@
+import { randomUUID } from 'node:crypto';
+import { healthResponse, readinessResponse } from '@idp/contracts';
+import type { ReadinessResponse } from '@idp/contracts';
+import { withLogContext } from '@idp/logger';
+import type { Logger } from '@idp/logger';
+import Fastify, { LogController } from 'fastify';
+import { errorHandler, notFoundHandler } from './errors.ts';
+import { serializerCompiler, validatorCompiler } from './zod.ts';
+import type { ZodTypeProvider } from './zod.ts';
+
+export interface AppOptions {
+  readonly logger: Logger;
+  readonly version: string;
+  /** Resolves when the database answers (e.g. SELECT 1); rejects otherwise. */
+  readonly checkDatabase: () => Promise<void>;
+  /** How long /readyz waits for each check. */
+  readonly readinessTimeoutMs?: number;
+}
+
+/** Incoming X-Request-Id values are reused only if they look like an ID (no log injection). */
+const REQUEST_ID = /^[A-Za-z0-9._:-]{1,128}$/;
+
+async function probe(check: () => Promise<void>, timeoutMs: number): Promise<'ok' | 'fail'> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      check(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`check timed out after ${String(timeoutMs)} ms`));
+        }, timeoutMs);
+      }),
+    ]);
+    return 'ok';
+  } catch {
+    return 'fail';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The API without listening, so tests can use `app.inject()`. */
+export function buildApp(options: AppOptions) {
+  const started = performance.now();
+  const app = Fastify({
+    loggerInstance: options.logger,
+    requestIdHeader: false,
+    // Fastify's own request log lines label the ID "requestId", like our log context.
+    logController: new LogController({ requestIdLogLabel: 'requestId' }),
+    genReqId: (req) => {
+      const header = req.headers['x-request-id'];
+      return typeof header === 'string' && REQUEST_ID.test(header) ? header : randomUUID();
+    },
+  }).withTypeProvider<ZodTypeProvider>();
+
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  app.setErrorHandler(errorHandler);
+  app.setNotFoundHandler(notFoundHandler);
+
+  // Echo the request ID, and make it part of every log line written while
+  // this request is handled (also by code that doesn't get request.log).
+  app.addHook('onRequest', (request, reply, done) => {
+    void reply.header('x-request-id', request.id);
+    withLogContext({ requestId: request.id }, done);
+  });
+
+  app.get('/healthz', { schema: { response: { 200: healthResponse } } }, () => ({
+    status: 'ok' as const,
+    service: 'api' as const,
+    version: options.version,
+    uptimeSeconds: Math.round((performance.now() - started) / 1000),
+  }));
+
+  app.get(
+    '/readyz',
+    { schema: { response: { 200: readinessResponse, 503: readinessResponse } } },
+    async (request, reply) => {
+      const database = await probe(options.checkDatabase, options.readinessTimeoutMs ?? 2000);
+      const ready = database === 'ok';
+      if (!ready) request.log.warn({ checks: { database } }, 'not ready');
+      const result: ReadinessResponse = {
+        status: ready ? 'ready' : 'not_ready',
+        checks: { database },
+      };
+      return reply.code(ready ? 200 : 503).send(result);
+    },
+  );
+
+  return app;
+}
+
+export type App = ReturnType<typeof buildApp>;

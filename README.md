@@ -32,6 +32,7 @@ bash scripts/verify-prereqs.sh  # checks tools, .env and AWS access (refuses roo
 pnpm install && pnpm check      # format, lint, typecheck, unit tests, dependency rules
 pnpm db:up                      # local Postgres 18 on 127.0.0.1 (Docker running)
 pnpm db:migrate && pnpm test:db # apply migrations; database integration tests
+pnpm start:api                  # API on 127.0.0.1:3000 (/healthz, /readyz)
 # M0.3: cd terraform && terraform init && terraform plan && terraform apply
 ```
 

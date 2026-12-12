@@ -1,0 +1,29 @@
+{
+  "name": "@idp/api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "IDP HTTP API (Fastify + Zod)",
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "dev": "node --watch src/main.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@idp/config": "workspace:*",
+    "@idp/contracts": "workspace:*",
+    "@idp/db": "workspace:*",
+    "@idp/logger": "workspace:*",
+    "fastify": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@idp/tooling": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -26,7 +26,9 @@
     "db:status": "pnpm -C packages/db status",
     "db:check": "pnpm -C packages/db check",
     "test:db": "pnpm -C packages/db test:db",
-    "generate": "turbo run generate"
+    "generate": "turbo run generate",
+    "start:api": "pnpm -C apps/api start",
+    "dev:api": "pnpm -C apps/api dev"
   },
   "devDependencies": {
     "@idp/tooling": "workspace:*",

@@ -145,7 +145,8 @@ Server layout: `/var/www/idp/<app>/{releases/<sha>, shared/, current → release
 | M0.4a | Private server `web-1`, SSM Inspect and BootstrapHost | planned |
 | M0.4b | Shared ALB, deploy SSM Documents, hello-world, rollback | planned (needs D23) |
 | M0.4c | Public-IP variant, real OIDC deploy from a repo | planned |
-| M1.3–M1.8 | API, web shell, GitHub OAuth + RBAC, worker + audit, observability, pipeline catalogue + engine | planned |
+| M1.3 | Fastify API (/healthz, /readyz, request IDs, structured errors) and @idp/contracts | ✅ done locally, awaiting confirmation |
+| M1.4–M1.8 | Web shell, GitHub OAuth + RBAC, worker + audit, observability, pipeline catalogue + engine | planned |
 | Phase 2 | GitHub App: repo from ZIP, OIDC template | planned |
 | Phase 3 | AWS integration: accounts, servers through tf-runner | planned |
 | Phase 4 | Deploy config (port, path, memory, env, secrets) | planned |

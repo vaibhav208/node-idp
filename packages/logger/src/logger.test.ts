@@ -66,6 +66,20 @@ describe('withLogContext', () => {
     expect(lines[2]).not.toHaveProperty('requestId');
   });
 
+  it('does not repeat a key that a child logger already binds', () => {
+    const lines: string[] = [];
+    const logger = createLogger({
+      name: 'test',
+      destination: { write: (l: string) => lines.push(l) },
+    });
+    withLogContext({ requestId: 'r1', userId: 'u1' }, () => {
+      logger.child({ requestId: 'r1' }).info('child');
+    });
+
+    expect(lines[0]?.match(/"requestId"/g)).toHaveLength(1);
+    expect(JSON.parse(lines[0] ?? '{}')).toMatchObject({ requestId: 'r1', userId: 'u1' });
+  });
+
   it('keeps concurrent async contexts apart', async () => {
     const seen = await Promise.all(
       ['a', 'b'].map((id) =>

@@ -1,5 +1,10 @@
 # @idp/contracts
 
-API contracts (Zod schemas and types) shared by api and web. Pure, depends on nothing.
+API contracts: Zod schemas and their types, shared by `apps/api` (request validation and response serialization) and `apps/web` (the only package web may import). **Pure:** no Node built-ins, no other `@idp` package.
 
-**Status:** placeholder (filled in M1.3). See `docs/ARCHITECTURE.md`.
+| Export | Use |
+|---|---|
+| `errorResponse`, `errorCode`, `ERROR_CODES` | Body of every non-2xx response: `{ error: { code, message, requestId, issues? } }` |
+| `healthResponse`, `readinessResponse` | `GET /healthz`, `GET /readyz` |
+
+Add a contract here before adding the route that uses it.

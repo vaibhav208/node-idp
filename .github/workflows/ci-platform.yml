@@ -74,3 +74,17 @@ jobs:
 
       - name: Database integration tests (throwaway database)
         run: pnpm test:db
+
+      - name: API smoke test (plain node on the TypeScript source, real database)
+        run: |
+          node apps/api/src/main.ts > api.log 2>&1 &
+          for _ in $(seq 1 40); do curl -sf 127.0.0.1:3000/healthz > /dev/null && break; sleep 0.25; done
+          curl -sf 127.0.0.1:3000/healthz
+          echo
+          curl -sf 127.0.0.1:3000/readyz
+          echo
+          kill %1
+
+      - name: API log (on failure)
+        if: failure()
+        run: cat api.log || true

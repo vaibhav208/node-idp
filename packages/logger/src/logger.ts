@@ -53,7 +53,13 @@ export function createLogger(options: LoggerOptions): Logger {
       timestamp: pino.stdTimeFunctions.isoTime,
       formatters: { level: (label) => ({ level: label }) },
       redact: { paths: [...REDACT_PATHS, ...(options.redact ?? [])], censor: '[redacted]' },
-      mixin: () => ({ ...getLogContext() }),
+      // Context fields, minus any a child logger already binds (Fastify's
+      // per-request logger binds requestId), so no key appears twice.
+      mixin: (_merge, _level, logger) => {
+        const context = getLogContext();
+        const bound = logger.bindings();
+        return Object.fromEntries(Object.entries(context).filter(([key]) => !(key in bound)));
+      },
     },
     options.destination ?? pino.destination(1),
   );
