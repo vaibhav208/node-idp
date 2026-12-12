@@ -84,3 +84,16 @@ output "document_prefix" {
 output "budget_name" {
   value = try(aws_budgets_budget.monthly[0].name, null)
 }
+
+output "alb_dns_name" {
+  description = "Apps are reached at http://<this>/<app>/ (D23)"
+  value       = try(module.alb[0].dns_name, null)
+}
+
+output "alb_listener_arn" {
+  value = try(module.alb[0].listener_arn, null)
+}
+
+output "alb_security_group_id" {
+  value = try(module.alb[0].security_group_id, null)
+}

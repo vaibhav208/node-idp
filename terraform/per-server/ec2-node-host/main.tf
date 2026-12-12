@@ -110,6 +110,19 @@ data "aws_subnet" "selected" {
   }
 }
 
+# The shared ALB's security group (absent when ALB_ENABLED=false). Private
+# servers accept HTTP only from it (D23).
+data "aws_security_groups" "alb" {
+  filter {
+    name   = "vpc-id"
+    values = [data.aws_vpc.idp.id]
+  }
+  filter {
+    name   = "group-name"
+    values = ["${var.prefix}-alb"]
+  }
+}
+
 data "aws_iam_instance_profile" "node_host" {
   name = "${var.prefix}-node-host"
 }
@@ -127,6 +140,8 @@ module "server" {
   node_major         = var.node_major
   root_volume_gb     = var.root_volume_gb
   http_ingress_cidrs = var.http_ingress_cidrs
+
+  http_ingress_security_group_ids = var.placement == "private_alb" ? data.aws_security_groups.alb.ids : []
 }
 
 output "instance_id" {

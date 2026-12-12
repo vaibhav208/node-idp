@@ -10,7 +10,7 @@
 # Result:
 #   Node.js <major> from nodejs.org (SHA-256 verified) in /opt, linked in /usr/local/bin
 #   PM2 (pinned) running as the system user "idp" via systemd (pm2-idp.service)
-#   Nginx with /idp-health; apps add /etc/nginx/conf.d/idp-<app>.conf later
+#   Nginx with /idp-health; each app adds /etc/nginx/default.d/idp-<app>.conf (D23, D29)
 #   /var/www/idp/<app>/{releases,shared,current} layout root, owned by idp
 #   1 GB swap on hosts with less than 2 GB RAM
 set -eu
@@ -107,7 +107,7 @@ location = /idp-health {
 }
 EOF
 cat >/etc/nginx/conf.d/00-idp.conf <<'EOF'
-# Managed by IDP-BootstrapHost. Each app adds its own conf.d/idp-<app>.conf (D29).
+# Managed by IDP-BootstrapHost. Each app adds its own default.d/idp-<app>.conf (D23, D29).
 server_tokens off;
 EOF
 nginx -t -q

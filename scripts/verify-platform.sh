@@ -98,6 +98,17 @@ if [ "$(tf_out nat_mode)" != none ]; then
   if [ "$route" = active ]; then ok "private default route active"; else fail "private default route: ${route:-missing}"; fi
 fi
 
+# ---------------------------------------------------------------- ALB (D23)
+alb_dns=$(tf_out alb_dns_name)
+if [ -n "$alb_dns" ]; then
+  step "Shared ALB"
+  read -r lb_state lb_scheme <<<"$(idp_aws elbv2 describe-load-balancers --names "$(tf_out name_prefix)-alb" \
+    --query 'LoadBalancers[0].[State.Code,Scheme]' --output text 2>/dev/null)"
+  if [ "$lb_state" = active ] && [ "$lb_scheme" = internet-facing ]; then ok "ALB active: http://$alb_dns/"; else fail "ALB: state=${lb_state:-missing} scheme=${lb_scheme:-?}"; fi
+  code=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "http://$alb_dns/idp-no-such-app/" || true)
+  if [ "$code" = 404 ]; then ok "unknown paths answer 404 (listener default)"; else warn "http://$alb_dns/idp-no-such-app/ answered ${code:-nothing}, expected 404 (DNS can take a few minutes after apply)"; fi
+fi
+
 # ---------------------------------------------------------------- IAM
 step "IAM"
 profile=$(tf_out node_host_instance_profile)

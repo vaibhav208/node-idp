@@ -38,7 +38,7 @@ The project is public on GitHub and will be written up on Medium, so **everythin
 - **OIDC deploy access (D15, D19):** one IAM role **per app environment**, created during Apply by the `app-deploy-access` stack, under path `/idp/apps/` with the permissions boundary `idp-apps-boundary`. Trust `sub` (observed with a real token):
   `repo:<org>@<org-id>/<repo>@<repo-id>:environment:<env>:job_workflow_ref:<platform-owner>/<platform-repo>/.github/workflows/node-deploy.yml@refs/tags/modules-v*`
   The platform sets the repo-level OIDC template (`use_default=false`, keys `repo`, `context`, `job_workflow_ref`) on every repo it creates; org templates are not inherited.
-- **Server choice (D29):** no servers yet → create new only; otherwise pick an existing server (co-host: own PM2 process, port, folder and `conf.d/idp-<app>.conf`, memory-fit check) or create new.
+- **Server choice (D29):** no servers yet → create new only; otherwise pick an existing server (co-host: own PM2 process, port, folder and `default.d/idp-<app>.conf`, memory-fit check) or create new.
 - **Server placement (D2):** no Elastic IPs. Every new server, including the first app's, offers **Private + ALB** (default: private subnet behind one shared ALB in the public subnets) or **Public IP**. Servers are tagged `idp:role=node-host` and `idp:server=<name>`; operator and CI roles may target only `idp:role=node-host` (D22).
 - **Network (D21):** VPC (`VPC_CIDR`, `AZ_COUNT` 2–3), public and private subnets, S3 gateway endpoint, NAT via `NAT_MODE` = `instance` (default; Amazon Linux 2023 + iptables), `gateway` or `none`.
 - **Logging:** pino JSON → stdout → Alloy → Loki, with redaction and correlation IDs. **Metrics:** OpenTelemetry → Telegraf → InfluxDB 3 Core (about 72 h of queries); long-range history comes from Postgres.
@@ -138,7 +138,10 @@ bash scripts/tf.sh plan  -s ec2-node-host -i web-1 -- -var-file=examples/private
 bash scripts/tf.sh apply -s ec2-node-host -i web-1
 
 # run an IDP SSM Document on a server (operator role, by idp:server tag)
-bash scripts/ssm-run.sh ...
+bash scripts/ssm-run.sh -s web-1 -d Inspect
+sha=$(bash scripts/artifact-upload.sh -a hello -e dev -d examples/hello-node)
+bash scripts/ssm-run.sh -s web-1 -d DeployRelease -p AppName=hello -p Env=dev -p Sha=$sha -p Port=3001 -p MemoryMb=128
+bash scripts/ssm-run.sh -s web-1 -d Rollback -p AppName=hello -p ToSha=previous
 bash scripts/verify-platform.sh      # read-only checks of IAM, buckets, guardrails
 bash scripts/teardown.sh [--plan|--check]   # delete ALL root-stack AWS resources, then list leftovers (D27)
 ```
@@ -170,22 +173,23 @@ The sections above describe the **target** design; no platform code exists yet. 
 | M1.2 DB schema | ✅ 2026-12-12: 10 tables in 5 schemas, CHECKs + append-only audit trigger, `db:migrate/status/check` (exit 2 on drift, proven), 36 DB tests + 3 unit tests green, **CI green on GitHub** (run 48970343922: jobs `check` and `db`, 36/36 DB tests on a Postgres 18 service); user to confirm |
 | M0.3 Shared AWS infra | ✅ 2026-12-12: applied in account 925242452175 (49 resources; NAT is **t3.micro in ap-south-1b** because t4g.micro had no capacity in 1a or 1b), `verify-platform.sh` all green incl. IAM guardrail simulations, **teardown proven** (destroy of all 49 incl. a non-empty versioned bucket, `--check` clean, verified directly), re-applied, no drift; **CI green on GitHub** (run 48976193606: check, db, terraform); user to confirm |
 | M0.4a First private server | ✅ 2026-12-12: module `ec2_node_host` + thin stack `per-server/ec2-node-host` (D28), `scripts/tf.sh`, `scripts/ssm-run.sh` (operator role), document `IDP-BootstrapHost`; `web-1` (t3.micro, private, ap-south-1a, `i-0556a20a6e29cdfab`) online in SSM through the NAT, bootstrap Success (Node 24.24.0 SHA-256 verified, PM2 7.1.4 as `idp`, Nginx 1.30.8, `/idp-health` ok, swap), re-run idempotent, injected parameter rejected by `allowedPattern`, no drift, teardown refuses while `web-1` exists; **not yet tested:** `tf.sh destroy` of a server; user to confirm |
-| M0.4b–c ALB, deploy/rollback, OIDC deploy | planned (M0.4b needs **D23**) |
+| M0.4b Shared ALB, deploy, rollback | ✅ 2026-12-12: D23 decided (path-based, `0.0.0.0/0`); root module `alb` (`ALB_ENABLED`), stack `app-route` + module `alb_app_route`, documents `IDP-DeployRelease` (pre-flight, auto-rollback) and `IDP-Rollback`, `scripts/artifact-upload.sh`, `examples/hello-node`. Tested on `web-1` through `http://idp-alb-1690761139.ap-south-1.elb.amazonaws.com/hello/`: deploy v1, v2, rollback to previous, broken v3 rejected by pre-flight with **0 failed requests**; good deploy drops ~0.2 s (fork-mode restart, known limitation); no drift in root/web-1/hello; fixed a `tf.sh` bug (`-out=x.tfplan` skipped the inputs file); user to confirm |
+| M0.4c Public-IP server, real OIDC deploy | planned |
 | M1.3 Fastify API (+ @idp/contracts) | ✅ 2026-12-12: /healthz, /readyz (DB check with timeout), request IDs in all logs, structured errors that never echo input, response contracts enforced; 15 API tests; smoke-tested with plain node (DB down → 503, SIGTERM clean, bad config → exit 1); **CI green on GitHub** (run 48971070739, incl. API smoke test on Linux); user to confirm |
 | M1.4–M1.8 web, OAuth, worker, observability, pipeline engine | planned |
 | Phases 2–9 | planned, see `PROJECT_STEPS.md` (Phase 9 = host the IDP on EC2, D26) |
 
 ### Open decisions
 
-- **D23** (before M0.4b): how apps are addressed through the ALB without a domain (path-based on the ALB DNS name vs buying a domain), and allowed ingress CIDRs (the user's IP vs anyone).
+- (D23 decided: path-based `http://<alb-dns>/<app>/`, ingress `0.0.0.0/0`, HTTP only.).
 - (Licence decided: MIT, `LICENSE`.)
 - Optional: move the root Terraform state into S3 later.
 
 ### Next steps, in order
 
 1. User: confirm M0.1 (review the Reconstructed D-numbers, pick a licence) and M0.2; add MFA to the IAM user and a budget alert.
-2. User: confirm M0.3 and M0.4a (live: root ~$7/month + `web-1` ~$8/month; delete with `bash scripts/tf.sh destroy -s ec2-node-host -i web-1`, then `bash scripts/teardown.sh`).
-3. User: decide **D23** (ALB addressing without a domain: path-based on the ALB DNS name vs buying a domain; ingress: your IP vs anyone), then M0.4b shared ALB, deploy and rollback.
+2. User: confirm M0.3, M0.4a, M0.4b. Delete everything: `bash scripts/tf.sh destroy -s app-route -i hello`, `bash scripts/tf.sh destroy -s ec2-node-host -i web-1`, then `bash scripts/teardown.sh`.
+3. User: raise `BUDGET_MONTHLY_USD` (~$40/month now: NAT ~$7, `web-1` ~$8, ALB ~$25). Then M0.4c: public-IP server variant and a real GitHub OIDC deploy from an org repo.
 4. Commits are made locally; the user pushes.
 
 ## Known gotchas
@@ -196,6 +200,7 @@ The sections above describe the **target** design; no platform code exists yet. 
 - Turborepo prints a telemetry notice; opt out with `pnpm exec turbo telemetry disable` if wanted.
 - Root db scripts call `pnpm -C packages/db <script>`: `pnpm --filter` turns every failure into exit 1, which would hide `db:check`'s exit 2.
 - `ON DELETE RESTRICT` violations are SQLSTATE 23001 (`restrict_violation`), not 23503.
+- zsh doesn't word-split `$var` (no `set -- $s`): run multi-word loops in `bash -c` or write each command out.
 - A saved `.tfplan` is invalid after `.terraform.lock.hcl` changes ("Inconsistent dependency lock file"): plan again.
 - Never run `pm2` as root on a server (it starts a root daemon). Apps run under user `idp` (`pm2-idp.service`); use `runuser -u idp -- env HOME=/home/idp PM2_HOME=/home/idp/.pm2 pm2 ...`.
 - The Prisma client in `packages/db/src/generated` is git-ignored. Turbo generates it before lint/typecheck/test; any other script that imports it must run `prisma generate` first (as `test:db` does). Simulate CI in a fresh clone running only that job's steps.

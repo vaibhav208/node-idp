@@ -53,7 +53,10 @@ prefix=$(tf_out name_prefix)
 # Instance inputs, unless a saved plan is being applied (it already has them).
 var_args=()
 saved_plan=0
-for a in "$@"; do case $a in *.tfplan) saved_plan=1 ;; esac; done
+if [ "$cmd" = apply ]; then
+  # `apply <file>.tfplan` (not `-out=...`): the saved plan already holds the inputs.
+  for a in "$@"; do case $a in -*) ;; *.tfplan) saved_plan=1 ;; esac; done
+fi
 tfvars="$dir/instances/$name.tfvars.json"
 if [ -f "$tfvars" ] && [ "$saved_plan" -eq 0 ] && [[ $cmd =~ ^(plan|apply|destroy)$ ]]; then
   var_args=(-var-file="instances/$name.tfvars.json")

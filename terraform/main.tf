@@ -66,6 +66,18 @@ module "nat_gateway" {
   internet_route_id      = module.network.internet_route_id
 }
 
+# ---------------------------------------------------------------- shared ALB (D2, D23)
+module "alb" {
+  source = "./modules/alb"
+  count  = local.alb_enabled ? 1 : 0
+
+  name              = local.prefix
+  vpc_id            = module.network.vpc_id
+  vpc_cidr          = local.vpc_cidr
+  public_subnet_ids = module.network.public_subnet_ids
+  ingress_cidrs     = local.ingress_cidrs
+}
+
 # ---------------------------------------------------------------- IAM
 module "node_host" {
   source = "./modules/node_host"
@@ -109,6 +121,27 @@ module "ssm_documents" {
           allowedPattern = "^(22|24|26)$"
           default        = "24"
         }
+      }
+    }
+    "${local.document_prefix}-DeployRelease" = {
+      description     = "IDP: deploy s3://<artifacts>/<app>/<env>/<sha>.tgz to releases/<sha>, switch current, reload PM2, route /<app>/ in Nginx; rolls back if unhealthy"
+      script          = replace(file("${path.root}/../scripts/ssm/deploy-release.sh"), "__ARTIFACTS_BUCKET__", module.artifacts.name)
+      timeout_seconds = 600
+      parameters = {
+        AppName  = { type = "String", description = "App name and URL path segment", allowedPattern = "^[a-z][a-z0-9-]{1,18}[a-z0-9]$" }
+        Env      = { type = "String", description = "Environment, e.g. dev", allowedPattern = "^[a-z][a-z0-9-]{1,14}$" }
+        Sha      = { type = "String", description = "Artifact id (content hash)", allowedPattern = "^[0-9a-f]{7,64}$" }
+        Port     = { type = "String", description = "The app's port on this server (1024-65535)", allowedPattern = "^[1-9][0-9]{3,4}$" }
+        MemoryMb = { type = "String", description = "PM2 memory limit in MB", allowedPattern = "^[1-9][0-9]{1,4}$" }
+      }
+    }
+    "${local.document_prefix}-Rollback" = {
+      description     = "IDP: switch an app's current symlink back to an earlier release and reload PM2"
+      script          = file("${path.root}/../scripts/ssm/rollback.sh")
+      timeout_seconds = 120
+      parameters = {
+        AppName = { type = "String", description = "App name", allowedPattern = "^[a-z][a-z0-9-]{1,18}[a-z0-9]$" }
+        ToSha   = { type = "String", description = "Release id on the server, or previous", allowedPattern = "^([0-9a-f]{7,64}|previous)$", default = "previous" }
       }
     }
   }
