@@ -155,10 +155,10 @@ The sections above describe the **target** design; no platform code exists yet. 
 
 | Milestone | Status |
 |---|---|
-| A1 New AWS account (verification, MFA, budget, IAM user) | ⏳ IAM user `vaibhav` (AdministratorAccess) + keys in `.env` work (STS/IAM/S3/SSM); **EC2 returns AuthFailure** = account not activated yet; user MFA and budget still to do |
+| A1 New AWS account (verification, MFA, budget, IAM user) | ✅ account active (EC2 answers since 2026-12-12), IAM user `vaibhav` (AdministratorAccess), keys in `.env`; still to do by the user: MFA on the IAM user, budget alert |
 | A2 GitHub org + empty platform repo | ✅ org `node-idp-apps`, platform repo `vaibhav208/node-idp` |
 | M0.1 Architecture doc + repo scaffold | ✅ delivered 2026-12-12 (commit 5e507cd, pushed to vaibhav208/node-idp); **user to review** ARCHITECTURE.md (Reconstructed D-numbers) and confirm |
-| M0.2 Mac toolchain (`setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh`, `scripts/Brewfile`, `scripts/lib/common.sh`) | ✅ scripts delivered 2026-12-12; user to install Homebrew, run them, and confirm |
+| M0.2 Mac toolchain (`setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh`, `scripts/Brewfile`, `scripts/lib/common.sh`) | ✅ 2026-12-12: `verify-prereqs.sh` passes on the Mac (all tools, `.env`, AWS identity, EC2, gh); shellcheck clean; user to confirm |
 | M1.1 Monorepo foundation · M1.2 DB schema | planned |
 | M0.3 Shared AWS infra · M0.4a–c servers, ALB, OIDC deploy | planned (needs A1; M0.4b needs **D23**) |
 | M1.3–M1.8 API, web, OAuth, worker, observability, pipeline engine | planned |
@@ -172,10 +172,10 @@ The sections above describe the **target** design; no platform code exists yet. 
 
 ### Next steps, in order
 
-1. User: start A1 (AWS account; verification takes time, so start early) and A2 (GitHub).
-2. Confirm M0.1, commit, and push to the platform repo once A2 exists.
-3. M0.2 Mac toolchain, then M1.1 and M1.2 while AWS verification runs.
-4. M0.3 once the AWS account is verified.
+1. User: confirm M0.1 (review the Reconstructed D-numbers, pick a licence) and M0.2; add MFA to the IAM user and a budget alert.
+2. M1.1 monorepo foundation, then M1.2 DB schema.
+3. M0.3 shared AWS infrastructure (the account is active now, so it can come earlier if wanted).
+4. Commits are made locally; the user pushes.
 
 ## Known gotchas
 
