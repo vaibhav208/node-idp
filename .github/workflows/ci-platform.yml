@@ -119,14 +119,26 @@ jobs:
       - name: Database integration tests (throwaway database)
         run: pnpm test:db
 
+      # Placeholder OAuth values: the smoke test never talks to GitHub.
       - name: API smoke test (plain node on the TypeScript source, real database)
+        env:
+          GITHUB_OAUTH_CLIENT_ID: Ov23liCiPlaceholder0
+          GITHUB_OAUTH_CLIENT_SECRET: ci-placeholder-not-a-real-secret-0000
+          GITHUB_ORG: node-idp-ci
         run: |
-          node apps/api/src/main.ts > api.log 2>&1 &
+          SESSION_SECRET=$(openssl rand -hex 32) node apps/api/src/main.ts > api.log 2>&1 &
           for _ in $(seq 1 40); do curl -sf 127.0.0.1:3000/healthz > /dev/null && break; sleep 0.25; done
           curl -sf 127.0.0.1:3000/healthz
           echo
           curl -sf 127.0.0.1:3000/readyz
           echo
+          # Signed out: 401. Sign-in: 302 to GitHub with PKCE.
+          test "$(curl -s -o /dev/null -w '%{http_code}' 127.0.0.1:3000/auth/me)" = 401
+          location=$(curl -s -o /dev/null -w '%{redirect_url}' 127.0.0.1:3000/auth/github/login)
+          case "$location" in
+            https://github.com/login/oauth/authorize\?*code_challenge_method=S256*) echo "login redirect ok" ;;
+            *) echo "unexpected login redirect"; exit 1 ;;
+          esac
           kill %1
 
       - name: API log (on failure)
