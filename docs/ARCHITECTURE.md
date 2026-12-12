@@ -116,7 +116,7 @@ PostgreSQL 18, **one schema per module**, IDs from `uuidv7()`.
 
 1. **CI (in the app repo):** the generated workflow runs the chosen modules, then calls the reusable `node-deploy.yml@modules-v*` in the platform repo.
 2. **Authenticate:** the job requests a GitHub OIDC token and assumes the app environment's role. The trust policy pins the `sub` claim (D19):
-   `repo:<org>@<org-id>/<repo>@<repo-id>:environment:<env>:job_workflow_ref:<org>/idp/.github/workflows/node-deploy.yml@refs/tags/modules-v*`
+   `repo:<org>@<org-id>/<repo>@<repo-id>:environment:<env>:job_workflow_ref:<platform-owner>/<platform-repo>/.github/workflows/node-deploy.yml@refs/tags/modules-v*`
 3. **Upload:** the built and tested artifact goes to `s3://<artifacts>/<app>/<env>/<sha>.tgz` (D18).
 4. **Deploy:** an SSM Document runs on the target host, chosen by the `idp:server` tag. It:
    - downloads the artifact into `releases/<sha>` and links `shared/` (env file, logs);
@@ -178,12 +178,13 @@ Status values: **Accepted** (recorded in `CLAUDE.md`), **Reconstructed** (rebuil
 | D16 | **Pipeline modules** are composite actions (`action.yml`) plus metadata (`module.yaml`); the engine generates the app's workflow, which calls the reusable deploy workflow. | Reconstructed |
 | D17 | **Release tags:** `platform-v*`, `modules-v*` (pipeline modules + reusable deploy workflow), `terraform-v*`. | Reconstructed |
 | D18 | **Build in CI, deploy the tested artifact** through the S3 artifacts bucket; servers never build. | Accepted |
-| D19 | **OIDC subject:** repo-level template (`use_default=false`; keys `repo`, `context`, `job_workflow_ref`) set on every repo the platform creates, because org templates are not inherited. Trust pins `repo:<org>@<org-id>/<repo>@<repo-id>:environment:<env>:job_workflow_ref:<org>/idp/.github/workflows/node-deploy.yml@refs/tags/modules-v*`. | Accepted |
+| D19 | **OIDC subject:** repo-level template (`use_default=false`; keys `repo`, `context`, `job_workflow_ref`) set on every repo the platform creates, because org templates are not inherited. Trust pins `repo:<org>@<org-id>/<repo>@<repo-id>:environment:<env>:job_workflow_ref:<platform-owner>/<platform-repo>/.github/workflows/node-deploy.yml@refs/tags/modules-v*`. | Accepted |
 | D20 | **Terraform state:** the root uses local state (it creates the state bucket); per-server stacks use S3 with native locking (`use_lockfile`, Terraform ≥ 1.10). Moving root state to S3 later is optional. | Reconstructed |
 | D21 | **Network:** VPC (`VPC_CIDR`, `AZ_COUNT` 2–3), public and private subnets, S3 gateway endpoint, NAT via `NAT_MODE` = `instance` (default, Amazon Linux 2023 + iptables), `gateway` or `none`. | Accepted |
 | D22 | **Tag-scoped roles:** operator and CI roles may target only instances tagged `idp:role=node-host`. | Accepted |
 | D23 | **App addressing through the ALB without a domain** (path-based on the ALB DNS name vs buying a domain) and **allowed ingress CIDRs** (user's IP vs anyone; `INGRESS_CIDRS`). Must be decided before M0.4b. | Open |
 | D24 | **Development machine is macOS (Apple Silicon)** with tools from Homebrew, replacing WSL2. Scripts must work with BSD and GNU tools. *(new, 2026-12-12)* | Accepted |
+| D25 | **Platform repo** is `vaibhav208/node-idp`, owned by the user account rather than the org. `GITHUB_PLATFORM_REPO` holds `owner/name`, and the OIDC trust pins `job_workflow_ref:<platform-owner>/<platform-repo>/.github/workflows/node-deploy.yml@refs/tags/modules-v*`. App repos are still created in `GITHUB_ORG`. Renaming or moving the platform repo breaks every app deploy role until its trust is recreated. *(new, 2026-12-12)* | Accepted |
 
 ### Other open points
 

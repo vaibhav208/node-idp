@@ -1,6 +1,6 @@
 # CLAUDE.md: IDP for Node.js apps
 
-Context for Claude when working in this repository. Read this first, then `docs/ARCHITECTURE.md` (v0.4) for the full design and decision log (D1–D24; D-numbers marked *Reconstructed* still need the owner's review).
+Context for Claude when working in this repository. Read this first, then `docs/ARCHITECTURE.md` (v0.4) for the full design and decision log (D1–D25; D-numbers marked *Reconstructed* still need the owner's review).
 
 ## What this is
 
@@ -13,7 +13,7 @@ The project is public on GitHub and will be written up on Medium, so **everythin
 ## People and accounts
 
 - Owner: Tapan. As of 2026-12-12 works on **macOS 27 (Apple Silicon, arm64)**, user `vaibhav`, repo at `/Users/vaibhav/Developer/IDP`. The earlier WSL2 repo is gone; the project is being **rebuilt from scratch** with the same design. Tools come from **Homebrew** (`scripts/setup-mac.sh`).
-- GitHub org: `vaibhav-idp` (user `vaibhav2020555`). All repos are public.
+- GitHub user `vaibhav208`. Platform repo: **`vaibhav208/node-idp`** (https://github.com/vaibhav208/node-idp, under the user account, D25). App repos go in the org `GITHUB_ORG` (planned: `vaibhav-idp`). All repos are public.
 - AWS: a **brand-new account to be created** in **ap-south-1** (Mumbai), used with **IAM-user access keys in `.env`** (`AWS_AUTH_METHOD=keys`). Earlier accounts are abandoned; nothing of theirs is reused.
 
 ## Working rules (from the original brief; follow them)
@@ -34,7 +34,7 @@ The project is public on GitHub and will be written up on Medium, so **everythin
 - **Remote execution only through versioned SSM Documents** with `allowedPattern`-validated parameters; never free-form `AWS-RunShellScript`.
 - **Build in CI, deploy the tested artifact** through the S3 artifacts bucket (D18). Release layout on servers: `releases/<sha>`, `shared/`, `current` symlink (rollback = switch the symlink).
 - **OIDC deploy access (D15, D19):** one IAM role **per app environment**, created during Apply by the `app-deploy-access` stack, under path `/idp/apps/` with the permissions boundary `idp-apps-boundary`. Trust `sub` (observed with a real token):
-  `repo:<org>@<org-id>/<repo>@<repo-id>:environment:<env>:job_workflow_ref:<org>/idp/.github/workflows/node-deploy.yml@refs/tags/modules-v*`
+  `repo:<org>@<org-id>/<repo>@<repo-id>:environment:<env>:job_workflow_ref:<platform-owner>/<platform-repo>/.github/workflows/node-deploy.yml@refs/tags/modules-v*`
   The platform sets the repo-level OIDC template (`use_default=false`, keys `repo`, `context`, `job_workflow_ref`) on every repo it creates; org templates are not inherited.
 - **Server placement (D2):** no Elastic IPs. Every new server, including the first app's, offers **Private + ALB** (default: private subnet behind one shared ALB in the public subnets) or **Public IP**. Servers are tagged `idp:role=node-host` and `idp:server=<name>`; operator and CI roles may target only `idp:role=node-host` (D22).
 - **Network (D21):** VPC (`VPC_CIDR`, `AZ_COUNT` 2–3), public and private subnets, S3 gateway endpoint, NAT via `NAT_MODE` = `instance` (default; Amazon Linux 2023 + iptables), `gateway` or `none`.
@@ -156,7 +156,7 @@ The sections above describe the **target** design; no platform code exists yet. 
 |---|---|
 | A1 New AWS account (verification, MFA, budget, IAM user) | ⏳ user, manual |
 | A2 GitHub org + empty platform repo | ⏳ user, manual |
-| M0.1 Architecture doc + repo scaffold | ✅ delivered 2026-12-12 (uncommitted); **user to review** ARCHITECTURE.md (Reconstructed D-numbers) and confirm |
+| M0.1 Architecture doc + repo scaffold | ✅ delivered 2026-12-12 (commit 5e507cd, pushed to vaibhav208/node-idp); **user to review** ARCHITECTURE.md (Reconstructed D-numbers) and confirm |
 | M0.2 Mac toolchain (`setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh`) | next (Mac currently has only git and jq) |
 | M1.1 Monorepo foundation · M1.2 DB schema | planned |
 | M0.3 Shared AWS infra · M0.4a–c servers, ALB, OIDC deploy | planned (needs A1; M0.4b needs **D23**) |

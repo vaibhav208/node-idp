@@ -16,8 +16,8 @@
 5. Choose the region `ap-south-1` and write down the 12-digit account ID. Keys go only into `.env`, never into chat or git.
 
 ### A2: GitHub (manual)
-1. Make sure the org `vaibhav-idp` exists (or create a new org) and that your user is an owner.
-2. Create a public repo for the platform itself (for example `vaibhav-idp/idp`). Leave it empty.
+1. Make sure a GitHub org exists for the app repos the platform will create (`GITHUB_ORG`), and that your user is an owner.
+2. Create an empty public repo for the platform itself. Done: `vaibhav208/node-idp` (`GITHUB_PLATFORM_REPO`).
 
 ### A3 / M0.2: Mac toolchain
 `scripts/setup-mac.sh` installs everything through Homebrew; `scripts/verify-prereqs.sh` checks it.

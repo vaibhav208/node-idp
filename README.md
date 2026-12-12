@@ -24,7 +24,7 @@ Upload a Node.js app as a ZIP, arrange its CI/CD by drag and drop, choose a serv
 ## Quick start (fills in as milestones land)
 
 ```bash
-git clone https://github.com/<your-org>/idp.git && cd idp
+git clone https://github.com/<owner>/node-idp.git && cd node-idp
 cp .env.example .env      # then edit .env: account ID, region, org, ...
 # M0.2: bash scripts/setup-mac.sh && bash scripts/verify-prereqs.sh
 # M1.1: pnpm install && pnpm check
