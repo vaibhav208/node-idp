@@ -49,6 +49,7 @@ bucket=$(tf_out state_bucket)
 region=$(tf_out region)
 account=$(tf_out account_id)
 prefix=$(tf_out name_prefix)
+document_prefix=$(tf_out document_prefix)
 
 # Instance inputs, unless a saved plan is being applied (it already has them).
 var_args=()
@@ -66,6 +67,11 @@ fi
   idp_aws_env
   export TF_DATA_DIR="$dir/.terraform-instances/$name"
   export TF_VAR_prefix="$prefix" TF_VAR_account_id="$account" TF_VAR_region="$region" TF_VAR_name="$name"
+  # Non-secret settings some stacks declare (unused TF_VAR_* are ignored).
+  TF_VAR_document_prefix="$document_prefix"
+  TF_VAR_github_org=$(env_get GITHUB_ORG)
+  TF_VAR_github_platform_repo=$(env_get GITHUB_PLATFORM_REPO)
+  export TF_VAR_document_prefix TF_VAR_github_org TF_VAR_github_platform_repo
   export TF_IN_AUTOMATION=1
 
   if ! init_out=$(terraform -chdir="$dir" init -input=false -reconfigure \

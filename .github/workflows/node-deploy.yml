@@ -1,0 +1,157 @@
+# Reusable deploy workflow for every IDP app (D15, D18, D19, D28).
+# App repos call it at a release tag:
+#   uses: <platform-owner>/<platform-repo>/.github/workflows/node-deploy.yml@modules-vX.Y.Z
+# The app's AWS role trusts only this file at a modules-v* tag, for that exact
+# repo (immutable IDs) and GitHub environment, so pipeline code can't be
+# changed per app. Apps differ only in the inputs below.
+#
+# Steps: take the build artifact from the calling workflow -> package it as
+# <sha>.tgz (sha = first 12 hex of its SHA-256) -> assume the app's role with
+# OIDC (no keys) -> upload to s3://<artifacts>/<app>/<env>/<sha>.tgz -> run
+# <PREFIX>-DeployRelease on the app's server through SSM -> wait and report.
+name: node-deploy
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: App name (URL path /<app>/)
+        type: string
+        required: true
+      environment:
+        description: GitHub environment and IDP environment, e.g. dev
+        type: string
+        required: true
+      server:
+        description: Server name (idp:server tag)
+        type: string
+        required: true
+      port:
+        description: The app's port on the server
+        type: number
+        required: true
+      memory_mb:
+        description: PM2 memory limit in MB
+        type: number
+        default: 256
+      artifact_name:
+        description: Name of the build artifact uploaded by the calling workflow
+        type: string
+        default: app
+      aws_region:
+        type: string
+        required: true
+      aws_role_arn:
+        description: The app environment's deploy role (/idp/apps/)
+        type: string
+        required: true
+      artifacts_bucket:
+        type: string
+        required: true
+      document_prefix:
+        description: SSM Document prefix, e.g. IDP
+        type: string
+        required: true
+    outputs:
+      sha:
+        description: The deployed artifact id
+        value: ${{ jobs.deploy.outputs.sha }}
+
+permissions: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: idp-deploy-${{ inputs.app }}-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      sha: ${{ steps.package.outputs.sha }}
+    # Inputs reach scripts only through env, never through ${{ }} in run:.
+    env:
+      APP: ${{ inputs.app }}
+      ENV_NAME: ${{ inputs.environment }}
+      SERVER: ${{ inputs.server }}
+      PORT: ${{ inputs.port }}
+      MEMORY_MB: ${{ inputs.memory_mb }}
+      BUCKET: ${{ inputs.artifacts_bucket }}
+      DOC: ${{ inputs.document_prefix }}-DeployRelease
+      AWS_REGION: ${{ inputs.aws_region }}
+    steps:
+      - name: Validate inputs
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ $APP =~ ^[a-z][a-z0-9-]{1,18}[a-z0-9]$ ]] || fail "app: 3-20 of a-z 0-9 -"
+          [[ $ENV_NAME =~ ^[a-z][a-z0-9-]{1,14}$ ]] || fail "environment: e.g. dev"
+          [[ $SERVER =~ ^[a-z][a-z0-9-]{1,30}[a-z0-9]$ ]] || fail "server: idp:server tag"
+          if ! [[ $PORT =~ ^[0-9]+$ ]] || (( PORT < 1024 || PORT > 65535 )); then fail "port: 1024..65535"; fi
+          if ! [[ $MEMORY_MB =~ ^[0-9]+$ ]] || (( MEMORY_MB < 16 || MEMORY_MB > 65535 )); then fail "memory_mb: 16..65535"; fi
+          [[ $BUCKET =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]] || fail "artifacts_bucket"
+          [[ $DOC =~ ^[A-Z0-9]+-DeployRelease$ ]] || fail "document_prefix"
+
+      - name: Download the build artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: build
+
+      - name: Package
+        id: package
+        run: |
+          [ -f build/package.json ] || { echo "::error::the artifact needs package.json at its root"; exit 1; }
+          tar -czf "$RUNNER_TEMP/app.tgz" --owner 0 --group 0 --numeric-owner --sort=name \
+            --exclude .git --exclude .env --exclude '.env.*' -C build .
+          sha=$(sha256sum "$RUNNER_TEMP/app.tgz" | cut -c1-12)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "artifact $APP/$ENV_NAME/$sha.tgz ($(wc -c < "$RUNNER_TEMP/app.tgz") bytes)"
+
+      # Shows the OIDC subject this run presents (not a secret), so a trust
+      # mismatch (D19) is easy to diagnose.
+      - name: Show OIDC subject
+        run: |
+          token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$token"
+          payload=$(cut -d. -f2 <<<"$token" | tr '_-' '/+')
+          while (( ${#payload} % 4 )); do payload+="="; done
+          echo "sub: $(base64 -d <<<"$payload" | jq -r .sub)"
+
+      - name: Assume the deploy role (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ inputs.aws_role_arn }}
+          aws-region: ${{ inputs.aws_region }}
+          role-session-name: idp-deploy-${{ github.run_id }}
+
+      - name: Upload to S3
+        env:
+          SHA: ${{ steps.package.outputs.sha }}
+        run: aws s3 cp --only-show-errors "$RUNNER_TEMP/app.tgz" "s3://$BUCKET/$APP/$ENV_NAME/$SHA.tgz"
+
+      - name: Deploy through SSM
+        env:
+          SHA: ${{ steps.package.outputs.sha }}
+        run: |
+          id=$(aws ec2 describe-instances \
+            --filters "Name=tag:idp:server,Values=$SERVER" "Name=tag:idp:role,Values=node-host" "Name=instance-state-name,Values=running" \
+            --query 'Reservations[].Instances[].InstanceId' --output text)
+          [[ $id =~ ^i-[0-9a-f]+$ ]] || { echo "::error::no single running node host tagged idp:server=$SERVER (got: ${id:-none})"; exit 1; }
+          params=$(jq -nc --arg a "$APP" --arg e "$ENV_NAME" --arg s "$SHA" --arg p "$PORT" --arg m "$MEMORY_MB" \
+            '{AppName: [$a], Env: [$e], Sha: [$s], Port: [$p], MemoryMb: [$m]}')
+          cmd=$(aws ssm send-command --document-name "$DOC" --instance-ids "$id" --parameters "$params" \
+            --comment "GitHub $GITHUB_REPOSITORY run $GITHUB_RUN_ID" --query Command.CommandId --output text)
+          echo "SSM command $cmd on $SERVER ($id)"
+          for _ in $(seq 1 200); do
+            status=$(aws ssm get-command-invocation --command-id "$cmd" --instance-id "$id" --query Status --output text 2>/dev/null || echo Pending)
+            case $status in Pending|InProgress|Delayed) sleep 3 ;; *) break ;; esac
+          done
+          out=$(aws ssm get-command-invocation --command-id "$cmd" --instance-id "$id" --output json)
+          jq -r .StandardOutputContent <<<"$out"
+          err=$(jq -r .StandardErrorContent <<<"$out"); [ -z "$err" ] || { echo "--- stderr ---"; echo "$err"; }
+          [ "$status" = Success ] || { echo "::error::deploy $status on $SERVER"; exit 1; }
+          echo "### Deployed \`$APP\` $SHA to \`$SERVER\` ($ENV_NAME)" >> "$GITHUB_STEP_SUMMARY"

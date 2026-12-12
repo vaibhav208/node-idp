@@ -20,7 +20,7 @@ bash scripts/tf.sh destroy -s ec2-node-host -i web-1
 |---|---|---|---|
 | `ec2-node-host` | `ec2_node_host` | One node host: AL2023 instance (IMDSv2, encrypted gp3, standard CPU credits, no SSH key), its security group (no inbound ports unless given), tags `idp:role=node-host`, `idp:server`, `idp:placement`, `idp:node-major`. Placement `private_alb` (private subnet) or `public_ip` (public subnet, no Elastic IP), D2. | M0.4a |
 | `app-route` | `alb_app_route` | Per app: target group (the server's Nginx, port 80, health check `/<app>/`) and ALB listener rule `/<app>`, `/<app>/*` (D23). Inputs `{ "server": "web-1", "priority": 100 }`; the instance name is the app name. | M0.4b |
-| `app-deploy-access` | `app_deploy_role` | Per app environment OIDC deploy role (D15, D19) | M0.4c |
+| `app-deploy-access` | `app_deploy_role` | Per app environment: IAM role `<prefix>-deploy-<app>-<env>` under `/idp/apps/` with the `<prefix>-apps-boundary`, trusting only `node-deploy.yml@refs/tags/modules-v*` for that repo (immutable org/repo IDs) and GitHub environment (D15, D19). May upload to `s3://<artifacts>/<app>/<env>/` and run `<PREFIX>-DeployRelease` on its own server. Instance name `<app>-<env>`; inputs `app, environment, server, github_repo, github_repo_id, github_org_id` (`examples/app-env.tfvars.json`). | M0.4c |
 
 After creating a server, install its software with the SSM Document (D29: one Node major per server):
 
