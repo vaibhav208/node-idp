@@ -36,20 +36,42 @@ caller=$(idp_aws sts get-caller-identity --query Account --output text 2>/dev/nu
   die "AWS credentials from .env don't work (bash scripts/verify-prereqs.sh)"
 [ "$caller" = "$account" ] || die "credentials belong to another account than AWS_ACCOUNT_ID in .env"
 
-# leftovers: list anything still tagged idp:project=<prefix>, plus IAM roles
-# under /idp/ (IAM isn't always in the regional tagging API).
+# ec2_alive ARN: true if the EC2 resource behind ARN still exists. The tagging
+# API keeps listing deleted resources for a while, so EC2 has the final say.
+# Unknown resource types count as alive (better a false alarm than a miss).
+ec2_alive() {
+  local type=${1##*:} id live
+  id=${type#*/}; type=${type%%/*}
+  case $type in
+    instance)            live=$(idp_aws ec2 describe-instances --instance-ids "$id" --query 'length(Reservations[].Instances[?State.Name!=`terminated`][])' --output text 2>/dev/null) ;;
+    volume)              live=$(idp_aws ec2 describe-volumes --volume-ids "$id" --query 'length(Volumes)' --output text 2>/dev/null) ;;
+    subnet)              live=$(idp_aws ec2 describe-subnets --subnet-ids "$id" --query 'length(Subnets)' --output text 2>/dev/null) ;;
+    vpc)                 live=$(idp_aws ec2 describe-vpcs --vpc-ids "$id" --query 'length(Vpcs)' --output text 2>/dev/null) ;;
+    security-group)      live=$(idp_aws ec2 describe-security-groups --group-ids "$id" --query 'length(SecurityGroups)' --output text 2>/dev/null) ;;
+    security-group-rule) live=$(idp_aws ec2 describe-security-group-rules --security-group-rule-ids "$id" --query 'length(SecurityGroupRules)' --output text 2>/dev/null) ;;
+    vpc-endpoint)        live=$(idp_aws ec2 describe-vpc-endpoints --vpc-endpoint-ids "$id" --query 'length(VpcEndpoints[?State!=`deleted`])' --output text 2>/dev/null) ;;
+    route-table)         live=$(idp_aws ec2 describe-route-tables --route-table-ids "$id" --query 'length(RouteTables)' --output text 2>/dev/null) ;;
+    internet-gateway)    live=$(idp_aws ec2 describe-internet-gateways --internet-gateway-ids "$id" --query 'length(InternetGateways)' --output text 2>/dev/null) ;;
+    natgateway)          live=$(idp_aws ec2 describe-nat-gateways --nat-gateway-ids "$id" --query 'length(NatGateways[?State!=`deleted`])' --output text 2>/dev/null) ;;
+    elastic-ip)          live=$(idp_aws ec2 describe-addresses --allocation-ids "$id" --query 'length(Addresses)' --output text 2>/dev/null) ;;
+    network-interface)   live=$(idp_aws ec2 describe-network-interfaces --network-interface-ids "$id" --query 'length(NetworkInterfaces)' --output text 2>/dev/null) ;;
+    *) return 0 ;;
+  esac
+  # NotFound errors leave $live empty: the resource is gone.
+  [ "${live:-0}" -gt 0 ] 2>/dev/null
+}
+
+# leftovers: anything still tagged idp:project=<prefix>, plus IAM roles under
+# /idp/ (IAM isn't always in the regional tagging API).
 leftovers() {
-  local arns roles n=0
+  local arns roles n=0 stale=0
   step "Leftover check (tag idp:project=$prefix, IAM path /idp/)"
   arns=$(idp_aws resourcegroupstaggingapi get-resources --tag-filters "Key=idp:project,Values=$prefix" \
     --query 'ResourceTagMappingList[].ResourceARN' --output text 2>/dev/null | tr '\t' '\n' | sed '/^$/d')
-  # Terminated instances keep their tags for about an hour; they cost nothing.
   if [ -n "$arns" ]; then
     while IFS= read -r arn; do
       case $arn in
-        arn:aws:ec2:*:instance/*)
-          s=$(idp_aws ec2 describe-instances --instance-ids "${arn##*/}" --query 'Reservations[0].Instances[0].State.Name' --output text 2>/dev/null)
-          [ "$s" = terminated ] && continue ;;
+        arn:aws:ec2:*) if ! ec2_alive "$arn"; then stale=$((stale + 1)); continue; fi ;;
       esac
       fail "still exists: $arn"; n=$((n + 1))
     done <<<"$arns"
@@ -58,10 +80,11 @@ leftovers() {
   if [ -n "$roles" ]; then
     while IFS= read -r r; do fail "IAM role still exists: $r"; n=$((n + 1)); done <<<"$roles"
   fi
+  [ "$stale" -gt 0 ] && info "$stale deleted EC2 resource(s) still listed by the tagging API (it lags); EC2 confirms they are gone"
   if [ "$n" -eq 0 ]; then
     ok "nothing left in account $account ($region)"
   else
-    info "The tagging API can lag a few minutes after a destroy. Re-check with: bash scripts/teardown.sh --check"
+    info "Delete these by hand, or fix the cause and run: bash scripts/teardown.sh --check"
   fi
   return "$n"
 }
@@ -89,7 +112,7 @@ ok "none"
 
 if [ "$mode" = plan ]; then
   step "terraform plan -destroy (changes nothing)"
-  terraform -chdir="$IDP_TF_DIR" plan -destroy -input=false
+  terraform -chdir="$IDP_TF_DIR" plan -destroy -input=false ${NO_COLOR:+-no-color}
   exit $?
 fi
 
@@ -103,6 +126,6 @@ read -r answer
 [ "$answer" = "$account" ] || die "not confirmed; nothing was deleted"
 
 step "terraform destroy"
-terraform -chdir="$IDP_TF_DIR" destroy -auto-approve -input=false || die "terraform destroy failed; fix the error and run this script again"
+terraform -chdir="$IDP_TF_DIR" destroy -auto-approve -input=false ${NO_COLOR:+-no-color} || die "terraform destroy failed; fix the error and run this script again"
 
 leftovers

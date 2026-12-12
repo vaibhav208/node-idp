@@ -1,6 +1,6 @@
 # CLAUDE.md: IDP for Node.js apps
 
-Context for Claude when working in this repository. Read this first, then `docs/ARCHITECTURE.md` (v0.4) for the full design and decision log (D1–D27; D-numbers marked *Reconstructed* still need the owner's review).
+Context for Claude when working in this repository. Read this first, then `docs/ARCHITECTURE.md` (v0.4) for the full design and decision log (D1–D28; D-numbers marked *Reconstructed* still need the owner's review).
 
 ## What this is
 
@@ -24,7 +24,8 @@ The project is public on GitHub and will be written up on Medium, so **everythin
 4. **Variablise everything** in `.env`; nothing account-, org- or region-specific is hardcoded.
 5. **Never commit or print secrets.** `.env`, state files and tfvars are git-ignored. Don't echo keys or passwords in scripts or logs. If the user pastes a secret or one-time code, tell them not to.
 6. Test before handing over: run the checks (`pnpm check`, shellcheck, `terraform validate`/`plan`) and say plainly what was and wasn't verified.
-7. Keep `docs/ARCHITECTURE.md` in sync when a decision changes (add or revise a D-number in §11 and update the roadmap in §10).
+7. **Modular, not per-app (D28):** server/app Terraform stacks are thin wrappers that compose shared modules from `terraform/modules/` with generated tfvars; app pipelines are compositions of `pipeline-modules/` plus the one reusable `node-deploy.yml`. Never copy Terraform or workflow code per server or per app.
+8. Keep `docs/ARCHITECTURE.md` in sync when a decision changes (add or revise a D-number in §11 and update the roadmap in §10).
 
 ## Architecture in one screen
 
@@ -151,6 +152,7 @@ bash scripts/teardown.sh [--plan|--check]   # delete ALL root-stack AWS resource
 - Everything is tagged `idp:project=<prefix>` and must stay deletable: `scripts/teardown.sh` (D27). New billable resources need a teardown path and a cost note in `terraform/README.md`.
 - **Never use module-level `depends_on`**: it defers data sources and can force replacements. Use resource-level `depends_on` through a `terraform_data` carrier (see `nat-instance`).
 - On Free Plan accounts only Free Tier–eligible instance types work (t3.micro, t3.small, t4g.micro, t4g.small, c7i-flex.large, m7i-flex.large, ...). NAT instance default: `t4g.micro`.
+- A create that hangs on "Still creating..." for an EC2 instance usually means AWS is retrying an error: check CloudTrail (`aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=RunInstances`). `InsufficientInstanceCapacity` = no capacity for that type in that AZ; for the NAT set `NAT_AZ_INDEX` to another AZ.
 - `RunInstances` → "account is currently blocked" means **AWS account verification**, not a code problem: open an Account and billing support case (free).
 
 ## Status (reset 2026-12-12: rebuilding from scratch on macOS; check `git log` for anything newer)
@@ -165,7 +167,7 @@ The sections above describe the **target** design; no platform code exists yet. 
 | M0.2 Mac toolchain (`setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh`, `scripts/Brewfile`, `scripts/lib/common.sh`) | ✅ 2026-12-12: `verify-prereqs.sh` passes on the Mac (all tools, `.env`, AWS identity, EC2, gh); shellcheck clean; user to confirm |
 | M1.1 Monorepo foundation | ✅ 2026-12-12: `pnpm install && pnpm check` green (13 unit tests), layering rules proven with planted violations, `pnpm db:up` (Postgres 18.7, 127.0.0.1, `uuidv7()` works), actionlint + shellcheck clean; **CI green on GitHub** (run 48969210450, commit 6aff080; runner shellcheck 0.9.0); user to confirm |
 | M1.2 DB schema | ✅ 2026-12-12: 10 tables in 5 schemas, CHECKs + append-only audit trigger, `db:migrate/status/check` (exit 2 on drift, proven), 36 DB tests + 3 unit tests green, **CI green on GitHub** (run 48970343922: jobs `check` and `db`, 36/36 DB tests on a Postgres 18 service); user to confirm |
-| M0.3 Shared AWS infra | code done 2026-12-12: 49 resources, `terraform validate` + `plan` (only creates) verified with a placeholder budget email, shellcheck/actionlint clean, verify/teardown read-only modes run; **user to set `BUDGET_ALERT_EMAIL`, then approve `apply`**; then teardown + re-apply to prove D27 |
+| M0.3 Shared AWS infra | ✅ 2026-12-12: applied in account 925242452175 (49 resources; NAT is **t3.micro in ap-south-1b** because t4g.micro had no capacity in 1a or 1b), `verify-platform.sh` all green incl. IAM guardrail simulations, **teardown proven** (destroy of all 49 incl. a non-empty versioned bucket, `--check` clean, verified directly), re-applied, no drift; user to confirm |
 | M0.4a–c servers, ALB, OIDC deploy | planned (M0.4b needs **D23**) |
 | M1.3 Fastify API (+ @idp/contracts) | ✅ 2026-12-12: /healthz, /readyz (DB check with timeout), request IDs in all logs, structured errors that never echo input, response contracts enforced; 15 API tests; smoke-tested with plain node (DB down → 503, SIGTERM clean, bad config → exit 1); **CI green on GitHub** (run 48971070739, incl. API smoke test on Linux); user to confirm |
 | M1.4–M1.8 web, OAuth, worker, observability, pipeline engine | planned |
@@ -180,8 +182,8 @@ The sections above describe the **target** design; no platform code exists yet. 
 ### Next steps, in order
 
 1. User: confirm M0.1 (review the Reconstructed D-numbers, pick a licence) and M0.2; add MFA to the IAM user and a budget alert.
-2. M0.3: user sets `BUDGET_ALERT_EMAIL` (and fixes `GITHUB_PLATFORM_REPO` to `vaibhav208/node-idp`), then `terraform apply`, `verify-platform.sh`, teardown test.
-3. M0.4a first private server `web-1`, then M1.4 React shell.
+2. User: confirm M0.3 (infrastructure is live; ~$7/month, delete any time with `bash scripts/teardown.sh`).
+3. M0.4a first private server `web-1`, built as thin stack + shared modules (D28), then M1.4 React shell.
 4. Commits are made locally; the user pushes.
 
 ## Known gotchas

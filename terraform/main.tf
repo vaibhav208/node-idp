@@ -28,7 +28,7 @@ module "artifacts" {
   source = "./modules/s3_bucket"
 
   name                    = "${local.prefix}-artifacts-${local.account_id}-${local.region}"
-  purpose                 = "Build artifacts uploaded by CI and deployed to servers (D18)"
+  purpose                 = "Build artifacts uploaded by CI and deployed to servers - D18"
   force_destroy           = local.force_destroy_buckets
   noncurrent_version_days = 7
   expire_days             = local.artifact_retention_days
@@ -50,7 +50,7 @@ module "nat_instance" {
   name                   = local.prefix
   vpc_id                 = module.network.vpc_id
   vpc_cidr               = local.vpc_cidr
-  subnet_id              = module.network.public_subnet_ids[0]
+  subnet_id              = module.network.public_subnet_ids[local.nat_az_index]
   private_route_table_id = module.network.private_route_table_id
   instance_type          = local.nat_instance_type
   internet_route_id      = module.network.internet_route_id
@@ -61,7 +61,7 @@ module "nat_gateway" {
   count  = local.nat_mode == "gateway" ? 1 : 0
 
   name                   = local.prefix
-  subnet_id              = module.network.public_subnet_ids[0]
+  subnet_id              = module.network.public_subnet_ids[local.nat_az_index]
   private_route_table_id = module.network.private_route_table_id
   internet_route_id      = module.network.internet_route_id
 }

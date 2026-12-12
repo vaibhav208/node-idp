@@ -6,7 +6,12 @@ variable "name" {
 }
 
 variable "purpose" {
-  type = string
+  description = "Value of the idp:purpose tag. S3 tags allow only letters, digits, spaces and + - = . _ : / @"
+  type        = string
+  validation {
+    condition     = can(regex("^[A-Za-z0-9 +=._:/@-]{0,256}$", var.purpose))
+    error_message = "purpose may contain only letters, digits, spaces and + - = . _ : / @ (S3 tag rules)."
+  }
 }
 
 variable "force_destroy" {

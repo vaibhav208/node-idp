@@ -36,7 +36,7 @@ locals {
 
   public_keys = [
     "IDP_NAME_PREFIX", "AWS_AUTH_METHOD", "AWS_ACCOUNT_ID", "AWS_REGION", "AWS_PROFILE", "AWS_ACCESS_KEY_ID",
-    "VPC_CIDR", "AZ_COUNT", "NAT_MODE", "NAT_INSTANCE_TYPE",
+    "VPC_CIDR", "AZ_COUNT", "NAT_MODE", "NAT_INSTANCE_TYPE", "NAT_AZ_INDEX",
     "FORCE_DESTROY_BUCKETS", "ARTIFACT_RETENTION_DAYS", "BUDGET_MONTHLY_USD", "BUDGET_ALERT_EMAIL",
   ]
 
@@ -49,6 +49,7 @@ locals {
     AZ_COUNT                = "2"
     NAT_MODE                = "instance"
     NAT_INSTANCE_TYPE       = "t4g.micro"
+    NAT_AZ_INDEX            = "0"
     FORCE_DESTROY_BUCKETS   = "true"
     ARTIFACT_RETENTION_DAYS = "90"
     BUDGET_MONTHLY_USD      = "10"
@@ -70,6 +71,7 @@ locals {
   az_count                = try(tonumber(local.cfg.AZ_COUNT), 0)
   nat_mode                = local.cfg.NAT_MODE
   nat_instance_type       = local.cfg.NAT_INSTANCE_TYPE
+  nat_az_index            = try(tonumber(local.cfg.NAT_AZ_INDEX), -1)
   force_destroy_buckets   = lower(local.cfg.FORCE_DESTROY_BUCKETS) == "true"
   artifact_retention_days = try(tonumber(local.cfg.ARTIFACT_RETENTION_DAYS), 0)
   budget_usd              = try(tonumber(local.cfg.BUDGET_MONTHLY_USD), -1)
@@ -124,6 +126,10 @@ resource "terraform_data" "config_check" {
     precondition {
       condition     = contains(["instance", "gateway", "none"], local.nat_mode)
       error_message = "NAT_MODE must be instance, gateway or none."
+    }
+    precondition {
+      condition     = local.nat_az_index >= 0 && local.nat_az_index < local.az_count && floor(local.nat_az_index) == local.nat_az_index
+      error_message = "NAT_AZ_INDEX must be 0 .. AZ_COUNT-1 (which AZ's public subnet holds the NAT)."
     }
     precondition {
       condition     = contains(["true", "false"], lower(local.cfg.FORCE_DESTROY_BUCKETS))
