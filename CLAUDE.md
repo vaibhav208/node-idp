@@ -13,7 +13,7 @@ The project is public on GitHub and will be written up on Medium, so **everythin
 ## People and accounts
 
 - Owner: Tapan. As of 2026-12-12 works on **macOS 27 (Apple Silicon, arm64)**, user `vaibhav`, repo at `/Users/vaibhav/Developer/IDP`. The earlier WSL2 repo is gone; the project is being **rebuilt from scratch** with the same design. Tools come from **Homebrew** (`scripts/setup-mac.sh`).
-- GitHub user `vaibhav208`. Platform repo: **`vaibhav208/node-idp`** (https://github.com/vaibhav208/node-idp, under the user account, D25). App repos go in the org `GITHUB_ORG` (planned: `vaibhav-idp`). All repos are public.
+- GitHub user `vaibhav208`. Platform repo: **`vaibhav208/node-idp`** (https://github.com/vaibhav208/node-idp, under the user account, D25). App repos go in the org **`node-idp-apps`** (`GITHUB_ORG`, org ID 368165780, created 2026-12-12). All repos are public.
 - AWS: a **brand-new account to be created** in **ap-south-1** (Mumbai), used with **IAM-user access keys in `.env`** (`AWS_AUTH_METHOD=keys`). Earlier accounts are abandoned; nothing of theirs is reused.
 
 ## Working rules (from the original brief; follow them)
@@ -155,7 +155,7 @@ The sections above describe the **target** design; no platform code exists yet. 
 | Milestone | Status |
 |---|---|
 | A1 New AWS account (verification, MFA, budget, IAM user) | ⏳ IAM user `vaibhav` (AdministratorAccess) + keys in `.env` work (STS/IAM/S3/SSM); **EC2 returns AuthFailure** = account not activated yet; user MFA and budget still to do |
-| A2 GitHub org + empty platform repo | ⏳ user, manual |
+| A2 GitHub org + empty platform repo | ✅ org `node-idp-apps`, platform repo `vaibhav208/node-idp` |
 | M0.1 Architecture doc + repo scaffold | ✅ delivered 2026-12-12 (commit 5e507cd, pushed to vaibhav208/node-idp); **user to review** ARCHITECTURE.md (Reconstructed D-numbers) and confirm |
 | M0.2 Mac toolchain (`setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh`, `scripts/Brewfile`, `scripts/lib/common.sh`) | ✅ scripts delivered 2026-12-12; user to install Homebrew, run them, and confirm |
 | M1.1 Monorepo foundation · M1.2 DB schema | planned |

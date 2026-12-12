@@ -16,7 +16,7 @@
 5. Choose the region `ap-south-1` and write down the 12-digit account ID. Keys go only into `.env`, never into chat or git.
 
 ### A2: GitHub (manual)
-1. Make sure a GitHub org exists for the app repos the platform will create (`GITHUB_ORG`), and that your user is an owner.
+1. Create a GitHub org (Free plan) for the app repos the platform will create, with your user as owner. Done: `node-idp-apps` (`GITHUB_ORG`).
 2. Create an empty public repo for the platform itself. Done: `vaibhav208/node-idp` (`GITHUB_PLATFORM_REPO`).
 
 ### A3 / M0.2: Mac toolchain
