@@ -1,6 +1,6 @@
 # CLAUDE.md: IDP for Node.js apps
 
-Context for Claude when working in this repository. Read this first, then `docs/ARCHITECTURE.md` (v0.4) for the full design and decision log (D1–D28; D-numbers marked *Reconstructed* still need the owner's review).
+Context for Claude when working in this repository. Read this first, then `docs/ARCHITECTURE.md` (v0.4) for the full design and decision log (D1–D29; D-numbers marked *Reconstructed* still need the owner's review).
 
 ## What this is
 
@@ -38,6 +38,7 @@ The project is public on GitHub and will be written up on Medium, so **everythin
 - **OIDC deploy access (D15, D19):** one IAM role **per app environment**, created during Apply by the `app-deploy-access` stack, under path `/idp/apps/` with the permissions boundary `idp-apps-boundary`. Trust `sub` (observed with a real token):
   `repo:<org>@<org-id>/<repo>@<repo-id>:environment:<env>:job_workflow_ref:<platform-owner>/<platform-repo>/.github/workflows/node-deploy.yml@refs/tags/modules-v*`
   The platform sets the repo-level OIDC template (`use_default=false`, keys `repo`, `context`, `job_workflow_ref`) on every repo it creates; org templates are not inherited.
+- **Server choice (D29):** no servers yet → create new only; otherwise pick an existing server (co-host: own PM2 process, port, folder and `conf.d/idp-<app>.conf`, memory-fit check) or create new.
 - **Server placement (D2):** no Elastic IPs. Every new server, including the first app's, offers **Private + ALB** (default: private subnet behind one shared ALB in the public subnets) or **Public IP**. Servers are tagged `idp:role=node-host` and `idp:server=<name>`; operator and CI roles may target only `idp:role=node-host` (D22).
 - **Network (D21):** VPC (`VPC_CIDR`, `AZ_COUNT` 2–3), public and private subnets, S3 gateway endpoint, NAT via `NAT_MODE` = `instance` (default; Amazon Linux 2023 + iptables), `gateway` or `none`.
 - **Logging:** pino JSON → stdout → Alloy → Loki, with redaction and correlation IDs. **Metrics:** OpenTelemetry → Telegraf → InfluxDB 3 Core (about 72 h of queries); long-range history comes from Postgres.
