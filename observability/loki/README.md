@@ -1,5 +1,3 @@
 # observability/loki
 
-Loki log store.
-
-**Status:** placeholder (filled in M1.7). See `docs/ARCHITECTURE.md`.
+Loki config (`loki.yaml`): single process, local filesystem, 7-day retention.

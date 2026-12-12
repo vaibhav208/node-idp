@@ -1,0 +1,33 @@
+// Alloy: tail the apps' JSON log files and send them to Loki.
+// Each line is one pino JSON object: {"level":"info","time":"…","service":"api","msg":"…",…}
+// Only `service` and `level` become labels (low cardinality); everything else stays in the line.
+// Secrets are redacted by the apps' logger before a line is ever written.
+
+local.file_match "idp" {
+  path_targets = [{ "__path__" = "/logs/*.log" }]
+}
+
+loki.source.file "idp" {
+  targets    = local.file_match.idp.targets
+  forward_to = [loki.process.idp.receiver]
+}
+
+loki.process "idp" {
+  stage.json {
+    expressions = { level = "level", service = "service", time = "time" }
+  }
+  stage.timestamp {
+    source = "time"
+    format = "RFC3339Nano"
+  }
+  stage.labels {
+    values = { level = "", service = "" }
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

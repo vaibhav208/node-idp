@@ -130,6 +130,7 @@ pnpm db:migrate | db:status | db:check   # db:check exits 2 if the DB differs fr
 pnpm test:db                         # integration tests in a throwaway database
 pnpm generate                        # Prisma client (runs automatically before lint/typecheck/test)
 pnpm start:api && pnpm dev:web       # API on :3000, UI on http://127.0.0.1:5173 (/api proxied)
+pnpm obs:init && pnpm obs:up         # optional: Grafana :3001, Loki, Alloy, Telegraf, InfluxDB 3 (obs:down stops)
 pnpm start:worker                    # outbox relay + handlers; `pnpm worker:ping` queues a test event
 pnpm build                           # web bundle (apps/web/dist), as in CI
 
@@ -182,7 +183,8 @@ The sections above describe the **target** design; no platform code exists yet. 
 | M1.4 React shell (`apps/web`) | ✅ 2026-12-12: Vite 8 + React 19 + Tailwind 4 + react-router; routes Dashboard/Apps/New app/Servers/404; `/api` proxy to the API; typed client that validates every body with `@idp/contracts`; dashboard shows API and DB status (verified live with DB up and down, screenshots); 16 tests (mutation-checked), react-hooks lint, rule `web-no-node-builtins` (proven with a planted import); `pnpm build` in CI; **CI green on GitHub** (run 49010059481); user to confirm |
 | M1.5 GitHub OAuth + roles (D30) | ✅ 2026-12-12: `@idp/domain` port `IdentityProvider`, `@idp/provider-github` (PKCE, `read:org`, org membership, token revoked at once), `identity.sessions` (HMAC of the cookie token only), API `/auth/*` and `/users`, `requireRole`, Origin check, audit events, web sign-in, route guard, admin Users page; 138 unit + 53 DB tests, protections mutation-checked; **real sign-in verified** (user `vaibhav208` = admin, 1 session with a 32-byte hash, audit trail, no revocation warning); needed the org to approve the OAuth app (Third-party access); CI green (run 49012405589); user to confirm |
 | M1.6 Worker (`apps/worker`, `@idp/events`, `@idp/queue`) | ✅ 2026-12-13: outbox relay (`SKIP LOCKED`, backoff, parking), pg-boss queue with retries and dead-letter queue, idempotent audit handler (D31); migration `outbox_relay`; 6 worker unit + 19 worker DB + 4 queue DB tests, all protections mutation-checked; **verified live** on the local DB (`pnpm worker:ping` → `audit.events`, clean SIGTERM); found and fixed a client/DB clock race; user to confirm |
-| M1.7–M1.8 observability, pipeline engine | planned |
+| M1.7a Observability stack (profile `observability`, D32) | ✅ 2026-12-13: Grafana 13.3.3, Loki 3.7.11, Alloy v1.22.1, Telegraf 1.40.4, InfluxDB 3.12.3 Core; `pnpm obs:init` / `obs:up`; verified: a log line written to `.logs/` is found in Loki with `service`/`level` labels, InfluxDB refuses unauthenticated writes, a written point is read back over SQL **and through Grafana**, both datasources healthy; user to confirm |
+| M1.7b–c apps ship logs + OTel metrics, dashboards; M1.8 pipeline engine | planned |
 | Phases 2–9 | planned, see `PROJECT_STEPS.md` (Phase 9 = host the IDP on EC2, D26) |
 
 ### Open decisions

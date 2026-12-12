@@ -1,5 +1,22 @@
 # observability/
 
-Config for the `observability` Compose profile.
+Config for the `observability` Compose profile (D11, D12). Local only, free, everything bound to 127.0.0.1.
 
-**Status:** placeholder (filled in M1.7). See `docs/ARCHITECTURE.md`.
+```bash
+pnpm obs:init     # generates GRAFANA_ADMIN_PASSWORD and the InfluxDB admin token (never printed)
+pnpm obs:up       # Grafana, Loki, Alloy, Telegraf, InfluxDB 3 Core (pulls ~1 GB the first time)
+pnpm obs:ps | obs:logs | obs:down      # `obs:down` keeps the data volumes
+```
+
+| Service | Address | Role |
+|---|---|---|
+| Grafana 13 | http://127.0.0.1:3001 (user `admin`, password = `GRAFANA_ADMIN_PASSWORD` in `.env`) | dashboards; datasources `Loki` and `InfluxDB` provisioned from `grafana/provisioning` |
+| Loki 3.7 | 127.0.0.1:3100 | logs, kept 7 days (`loki/loki.yaml`) |
+| Alloy v1.22 | 127.0.0.1:12345 (UI) | tails `.logs/*.log` and ships to Loki (`alloy/config.alloy`); labels `service` and `level` only |
+| Telegraf 1.40 | 127.0.0.1:4317 (OTLP/gRPC) | receives OpenTelemetry metrics, writes to InfluxDB (`telegraf/telegraf.conf`) |
+| InfluxDB 3.12 Core | 127.0.0.1:8181 | metrics; Core keeps about 72 h queryable by design, long-range history lives in Postgres |
+
+- **Logs:** apps write one JSON object per line (pino, secrets redacted before writing) to `.logs/<service>.log`; Alloy parses `level`, `service` and `time`.
+- **Auth:** InfluxDB runs with auth on (only `/health` is open). Its token lives in `.env` and in `observability/.secrets/influxdb-admin-token.json` (git-ignored, mode 600, mounted read-only into the container). Telegraf and Grafana read it from the environment.
+- **Reset:** `docker compose -f deploy/compose/compose.yaml --env-file .env --profile observability down -v` also deletes the data volumes.
+- On a Linux host (Phase 9) the token file must be readable by the container user; revisit then.

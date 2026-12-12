@@ -31,3 +31,7 @@ crash.*.log
 # Logs and local scratch
 *.log
 tmp/
+
+# Observability: tokens and local scratch
+observability/.secrets/
+.logs/

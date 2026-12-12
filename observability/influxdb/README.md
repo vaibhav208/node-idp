@@ -1,5 +1,3 @@
 # observability/influxdb
 
-InfluxDB 3 Core (about 72 h of queryable metrics).
-
-**Status:** placeholder (filled in M1.7). See `docs/ARCHITECTURE.md`.
+No config file: InfluxDB 3 Core is configured by flags in `deploy/compose/compose.yaml` and the token from `scripts/init-observability.sh`.

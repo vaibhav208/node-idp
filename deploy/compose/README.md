@@ -1,6 +1,6 @@
 # deploy/compose
 
-Docker Compose for the platform. Currently only **Postgres 18** (`postgres:18-alpine`); api, web, worker and tf-runner are added as they are built, and the `observability` profile in M1.7.
+Docker Compose for the platform. **Postgres 18** (`postgres:18-alpine`) plus the opt-in **`observability` profile** (Grafana, Loki, Alloy, Telegraf, InfluxDB 3 Core; see `observability/README.md`). api, web, worker and tf-runner are added as they are containerised.
 
 Run from the repo root through pnpm, which passes `--env-file .env`:
 

@@ -48,6 +48,39 @@ env_get() {
   printf '%s' "$val"
 }
 
+# env_fill KEY VALUE: give KEY that value in .env if it is unset or empty (never overwrites).
+# Pure bash (no sed/awk), so the value never appears in a process's argv. Keeps CRLF and
+# comments, appends the key if the file has none, and leaves the file at mode 600.
+env_fill() {
+  local key=$1 value=$2 tmp line cr name rest
+  [ -z "$(env_get "$key")" ] || return 0
+  if grep -qE "^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=" "$IDP_ENV_FILE"; then
+    tmp=$(mktemp "$IDP_ENV_FILE.XXXXXX")
+    chmod 600 "$tmp"
+    while IFS= read -r line || [ -n "$line" ]; do
+      cr=''
+      case $line in *$'\r') cr=$'\r'; line=${line%$'\r'} ;; esac
+      name=${line%%=*}
+      name=${name#"${name%%[![:space:]]*}"}
+      name=${name#export }
+      name=${name%"${name##*[![:space:]]}"}
+      rest=${line#*=}
+      rest=${rest%%#*}
+      rest=${rest//[[:space:]\"\']/}
+      if [ "$name" = "$key" ] && [ "$line" != "${line#*=}" ] && [ -z "$rest" ]; then
+        line="$key=$value"
+      fi
+      printf '%s%s\n' "$line" "$cr"
+    done <"$IDP_ENV_FILE" >"$tmp"
+    mv "$tmp" "$IDP_ENV_FILE"
+  else
+    if [ -s "$IDP_ENV_FILE" ] && [ -n "$(tail -c 1 "$IDP_ENV_FILE")" ]; then printf '\n' >>"$IDP_ENV_FILE"; fi
+    printf '%s=%s\n' "$key" "$value" >>"$IDP_ENV_FILE"
+  fi
+  chmod 600 "$IDP_ENV_FILE"
+  [ -n "$(env_get "$key")" ] || die "could not set $key in .env"
+}
+
 require_env_file() {
   [ -f "$IDP_ENV_FILE" ] || die "$IDP_ENV_FILE not found. Run: cp .env.example .env && nano .env"
 }
