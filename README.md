@@ -6,7 +6,7 @@ Upload a Node.js app as a ZIP, arrange its CI/CD by drag and drop, choose a serv
 - pushes a generated GitHub Actions workflow;
 - deploys the app to EC2 with **PM2** behind **Nginx**, through **AWS Systems Manager** (no SSH).
 
-> **Status: early rebuild (milestone M0.2).** The repo structure, design and Mac setup scripts exist so far. See [`PROJECT_STEPS.md`](PROJECT_STEPS.md) for the plan and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
+> **Status: early rebuild (milestone M1.1).** The design, Mac setup scripts and monorepo foundation (tooling, config, logger, local Postgres, CI) exist so far. See [`PROJECT_STEPS.md`](PROJECT_STEPS.md) for the plan and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
 
 ## Why
 
@@ -29,7 +29,8 @@ cp .env.example .env      # then edit .env: account ID, region, org, ...
 bash scripts/setup-mac.sh       # macOS: tools via Homebrew, AWS CLI profile from .env
 bash scripts/init-secrets.sh    # fills empty generated secrets in .env (never prints them)
 bash scripts/verify-prereqs.sh  # checks tools, .env and AWS access (refuses root keys)
-# M1.1: pnpm install && pnpm check
+pnpm install && pnpm check      # format, lint, typecheck, unit tests, dependency rules
+pnpm db:up                      # local Postgres 18 on 127.0.0.1 (Docker running)
 # M0.3: cd terraform && terraform init && terraform plan && terraform apply
 ```
 
@@ -52,4 +53,4 @@ bash scripts/verify-prereqs.sh  # checks tools, .env and AWS access (refuses roo
 
 ## Licence
 
-Not chosen yet (MIT is suggested).
+[MIT](LICENSE).

@@ -1,0 +1,27 @@
+# IDP platform services. Run from the repo root through pnpm, which passes
+# --env-file .env (for example `pnpm db:up`). Only the variables used below
+# are read; AWS keys in .env never reach a container.
+name: idp
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-secrets.sh}
+    # Bound to 127.0.0.1 only: never reachable from the network.
+    ports:
+      - 127.0.0.1:${POSTGRES_PORT:-5432}:5432
+    # Postgres 18 images keep data under /var/lib/postgresql/<major>/docker.
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

@@ -1,0 +1,32 @@
+{
+  "name": "idp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Self-service platform that deploys Node.js apps to AWS EC2 with PM2 and Nginx",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.22.0",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "prettier": "@idp/tooling/prettier",
+  "scripts": {
+    "check": "pnpm format:check && turbo run lint typecheck test && pnpm deps:check",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "deps:check": "depcruise --config packages/tooling/dependency-cruiser.cjs apps packages",
+    "db:up": "docker compose -f deploy/compose/compose.yaml --env-file .env up -d --wait postgres",
+    "db:down": "docker compose -f deploy/compose/compose.yaml --env-file .env down",
+    "db:psql": "docker compose -f deploy/compose/compose.yaml --env-file .env exec postgres sh -c 'psql -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\"'"
+  },
+  "devDependencies": {
+    "@idp/tooling": "workspace:*",
+    "dependency-cruiser": "catalog:",
+    "prettier": "catalog:",
+    "turbo": "catalog:",
+    "typescript": "catalog:"
+  }
+}

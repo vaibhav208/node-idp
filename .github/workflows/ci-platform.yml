@@ -1,0 +1,47 @@
+name: ci-platform
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+
+      - name: Enable pnpm (version from package.json packageManager)
+        run: |
+          npm install --global corepack@latest
+          corepack enable pnpm
+          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+        id: pnpm
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: pnpm check (format, lint, typecheck, unit tests, dependency rules)
+        run: pnpm check
+
+      - name: shellcheck
+        run: shellcheck scripts/*.sh scripts/lib/*.sh

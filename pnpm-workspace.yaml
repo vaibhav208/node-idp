@@ -1,0 +1,26 @@
+packages:
+  - apps/*
+  - packages/*
+  - packages/providers/*
+
+# One place for every external version (packages use "catalog:").
+# Pinned on purpose; see CLAUDE.md before changing TypeScript or Prisma.
+catalog:
+  '@eslint/js': 10.0.1
+  '@types/node': 24.19.5
+  dependency-cruiser: 18.9.1
+  eslint: 10.16.0
+  globals: 17.15.0
+  pino: 10.4.0
+  prettier: 3.10.2
+  turbo: 2.11.14
+  typescript: 6.0.3
+  typescript-eslint: 8.75.0
+  vitest: 5.1.2
+  zod: 4.6.7
+
+# Dependencies may run install scripts only when listed here (Prisma from M1.2).
+allowBuilds: {}
+
+# Install exact versions when adding dependencies.
+saveExact: true

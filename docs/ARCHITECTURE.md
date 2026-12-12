@@ -137,9 +137,9 @@ Server layout: `/var/www/idp/<app>/{releases/<sha>, shared/, current → release
 | Milestone | Content | Status |
 |---|---|---|
 | A1, A2 | New AWS account (ap-south-1), GitHub org + platform repo | ✅ done (IAM-user MFA and budget alert pending) |
-| **M0.1** | This document, repo scaffold, `.env.example`, ignore rules | ✅ delivered, awaiting confirmation |
+| **M0.1** | This document, repo scaffold, `.env.example`, ignore rules | ✅ delivered (licence: MIT), awaiting confirmation |
 | M0.2 | Mac toolchain: `setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh` | ✅ verified on the Mac, awaiting confirmation |
-| M1.1 | Monorepo foundation: tooling, config, logger, Compose Postgres, CI | planned |
+| M1.1 | Monorepo foundation: tooling, config, logger, Compose Postgres, CI | ✅ `pnpm check` green, awaiting confirmation |
 | M1.2 | DB schema, migrations, DB tests | planned |
 | M0.3 | Shared AWS infrastructure (root stack), `verify-platform.sh` | planned (needs A1) |
 | M0.4a | Private server `web-1`, SSM Inspect and BootstrapHost | planned |
@@ -190,5 +190,5 @@ Status values: **Accepted** (recorded in `CLAUDE.md`), **Reconstructed** (rebuil
 
 ### Other open points
 
-- Licence for the public repo (MIT suggested).
+- Licence: **MIT** (chosen 2026-12-12).
 - Optional: move the root Terraform state into S3.

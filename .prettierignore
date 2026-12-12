@@ -1,0 +1,13 @@
+# Not formatted by Prettier (see CLAUDE.md)
+*.md
+docs/
+terraform/
+pnpm-lock.yaml
+
+# Generated or local
+node_modules/
+**/src/generated/
+.turbo/
+coverage/
+dist/
+.env*
