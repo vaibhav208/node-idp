@@ -1,4 +1,4 @@
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2034 # variables here are used by the scripts that source this file
 # Shared helpers for scripts/*.sh. Source it; don't run it.
 # Must work with macOS's bash 3.2 and GNU bash 5, and with BSD and GNU tools.
 

@@ -48,7 +48,7 @@ for key in $GENERATED_KEYS; do
   fi
   # 32 random bytes as hex: safe in URLs, shells and Postgres connection strings.
   value=$(openssl rand -hex 32)
-  if grep -qE "^[[:space:]]*(export[[:space:]]+)?$key[[:space:]]*=" "$IDP_ENV_FILE"; then
+  if grep -qE "^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=" "$IDP_ENV_FILE"; then
     set_empty_key "$key" "$value"
   else
     if [ -s "$IDP_ENV_FILE" ] && [ -n "$(tail -c 1 "$IDP_ENV_FILE")" ]; then printf '\n' >>"$IDP_ENV_FILE"; fi

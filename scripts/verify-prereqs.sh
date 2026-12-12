@@ -72,13 +72,13 @@ if [ ! -f "$IDP_ENV_FILE" ]; then
 else
   if git -C "$IDP_ROOT" check-ignore -q "$IDP_ENV_FILE"; then ok ".env is git-ignored"; else fail ".env is NOT git-ignored: fix .gitignore before committing anything"; fi
   if git -C "$IDP_ROOT" ls-files --error-unmatch .env >/dev/null 2>&1; then fail ".env is tracked by git: git rm --cached .env"; fi
-  perms=$(ls -l "$IDP_ENV_FILE" | cut -c5-10)
-  if [ "$perms" = "------" ]; then ok ".env is readable only by you"; else warn ".env is readable by other users: chmod 600 .env"; fi
+  perms=$(stat -c %a "$IDP_ENV_FILE" 2>/dev/null || stat -f %Lp "$IDP_ENV_FILE")
+  if [ "$perms" = 600 ] || [ "$perms" = 400 ]; then ok ".env is readable only by you"; else warn ".env is readable by other users: chmod 600 .env"; fi
 
   # Keys in .env.example that are missing from .env entirely.
   missing=""
   for k in $(grep -oE '^[A-Z][A-Z0-9_]*=' "$IDP_ROOT/.env.example" | tr -d =); do
-    grep -qE "^[[:space:]]*(export[[:space:]]+)?$k[[:space:]]*=" "$IDP_ENV_FILE" || missing="$missing $k"
+    grep -qE "^[[:space:]]*(export[[:space:]]+)?${k}[[:space:]]*=" "$IDP_ENV_FILE" || missing="$missing $k"
   done
   if [ -n "$missing" ]; then warn "keys from .env.example missing in .env:$missing"; fi
 

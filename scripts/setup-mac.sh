@@ -27,6 +27,7 @@ step "Homebrew"
 brew=$(brew_bin)
 if [ -z "$brew" ]; then
   info "Homebrew is not installed. It needs your Mac password, so install it yourself:"
+  # shellcheck disable=SC2016 # printed literally for the user to copy
   info '  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
   info "Then run this script again."
   exit 1
@@ -36,6 +37,7 @@ ok "Homebrew $(brew --version | head -n 1 | awk '{print $2}') at $(brew --prefix
 
 # Login shells (new Terminal windows) need brew on PATH.
 if ! grep -qs 'brew shellenv' "$HOME/.zprofile"; then
+  # shellcheck disable=SC2016 # written literally into ~/.zprofile
   printf '\n# Homebrew (added by IDP scripts/setup-mac.sh)\neval "$(%s shellenv)"\n' "$brew" >>"$HOME/.zprofile"
   ok "added Homebrew to ~/.zprofile"
 fi
@@ -43,6 +45,13 @@ fi
 # ---------------------------------------------------------------- packages
 step "Homebrew packages (scripts/Brewfile)"
 info "Casks such as session-manager-plugin may ask for your Mac password."
+# Newer Homebrew refuses formulae from non-official taps until trusted.
+# Trust only the one formula we need, not the whole HashiCorp tap.
+if brew help trust >/dev/null 2>&1; then
+  brew tap hashicorp/tap >/dev/null
+  brew trust --formula hashicorp/tap/terraform
+  ok "trusted hashicorp/tap/terraform"
+fi
 brew bundle --file="$IDP_ROOT/scripts/Brewfile"
 ok "Brewfile installed"
 
@@ -62,8 +71,9 @@ step "Shell setup (~/.zshrc)"
 libpq_bin="$(brew --prefix)/opt/libpq/bin"
 marker_begin='# >>> IDP setup-mac >>>'
 if grep -qsF "$marker_begin" "$HOME/.zshrc"; then
-  ok "~/.zshrc already has the IDP block"
+  ok "the IDP block is already in ~/.zshrc"
 else
+  # shellcheck disable=SC2016 # lines are written literally into ~/.zshrc
   {
     printf '\n%s\n' "$marker_begin"
     printf '%s\n' 'eval "$(fnm env --use-on-cd --version-file-strategy=recursive --shell zsh)"'
