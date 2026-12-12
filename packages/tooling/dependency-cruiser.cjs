@@ -94,6 +94,13 @@ module.exports = {
       to: { dependencyTypes: ['core'] },
     },
     {
+      name: 'web-no-node-builtins',
+      comment: 'apps/web runs in the browser: no Node built-ins in its source',
+      severity: 'error',
+      from: { path: '^apps/web/src/' },
+      to: { dependencyTypes: ['core'] },
+    },
+    {
       name: 'declared-dependencies-only',
       comment:
         "runtime code may import only dependencies declared in its own package's package.json",

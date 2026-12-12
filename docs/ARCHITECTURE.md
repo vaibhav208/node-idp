@@ -152,7 +152,8 @@ Server layout: `/var/www/idp/<app>/{releases/<sha>, shared/, current → release
 | M0.4b | Shared ALB, deploy SSM Documents, hello-world, rollback | done 2026-12-12 |
 | M0.4c | Public-IP variant, real OIDC deploy from a repo | done 2026-12-12 |
 | M1.3 | Fastify API (/healthz, /readyz, request IDs, structured errors) and @idp/contracts | ✅ green locally and in CI, awaiting confirmation |
-| M1.4–M1.8 | Web shell, GitHub OAuth + RBAC, worker + audit, observability, pipeline catalogue + engine | planned |
+| M1.4 | Web shell: Vite + React + Tailwind, routing, layout, contract-validated API client, status dashboard | ✅ green locally, awaiting confirmation |
+| M1.5–M1.8 | GitHub OAuth + RBAC, worker + audit, observability, pipeline catalogue + engine | planned |
 | Phase 2 | GitHub App: repo from ZIP, OIDC template | planned |
 | Phase 3 | AWS integration: accounts, servers through tf-runner | planned |
 | Phase 4 | Deploy config (port, path, memory, env, secrets) | planned |

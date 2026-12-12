@@ -1,5 +1,35 @@
 # @idp/web
 
-React + Vite + TypeScript + Tailwind UI: upload ZIP, drag-and-drop pipeline builder, server picker, Review and Apply, dashboard.
+React 19 + Vite 8 + TypeScript + Tailwind 4 UI. It talks to the API only through `@idp/contracts` (enforced by dependency-cruiser), and it may not import Node built-ins (`web-no-node-builtins`).
 
-**Status:** placeholder (filled in M1.4). See `docs/ARCHITECTURE.md`.
+```bash
+pnpm db:up && pnpm start:api    # the dashboard reads /healthz and /readyz
+pnpm dev:web                    # http://127.0.0.1:5173
+pnpm build                      # production bundle in apps/web/dist (also run in CI)
+pnpm preview:web                # serve the built bundle on the same port
+```
+
+## Behaviour
+
+- **API proxy:** the browser calls `/api/*`; Vite (dev and preview) forwards it to `http://API_HOST:API_PORT` with `/api` removed, so there is no CORS and no API address in the bundle. Vite reads only `API_*` and `WEB_*` keys from the repo `.env`.
+- **Listens on** `127.0.0.1:WEB_PORT` (default 5173) with `strictPort`: a busy port is an error, not a silent switch.
+- **API client** (`src/api/client.ts`): every response body is parsed with its contract schema. Failures become an `ApiError` with a `code`:
+  - `NETWORK`: the API could not be reached;
+  - `INVALID_RESPONSE`: the body doesn't match the contract;
+  - the API's own error code (for example `NOT_FOUND`), with its `requestId`;
+  - `HTTP_ERROR`: a non-2xx without a valid error body.
+  - `/readyz` treats 503 as a valid answer (`not_ready`), not as an error.
+- **Dashboard** polls API and database status every 10 seconds and cancels requests when the page is left.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/main.tsx` | `StrictMode` + `BrowserRouter` |
+| `src/App.tsx` | Routes: `/`, `/apps`, `/apps/new`, `/servers`, anything else → not found |
+| `src/layout/Shell.tsx` | Sidebar navigation and page frame |
+| `src/pages/` | One file per page. `NewAppPage` lists the five wizard steps (Upload code, Pipeline, Server, Review, Apply), filled in Phases 2–4 |
+| `src/api/client.ts` | Typed `getJson`, `getHealth`, `getReadiness` |
+| `*.test.ts(x)` | Vitest + jsdom + Testing Library |
+
+Apps, New app and Servers are placeholders until their phases (see `PROJECT_STEPS.md`).

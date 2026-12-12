@@ -46,7 +46,7 @@ The project is public on GitHub and will be written up on Medium, so **everythin
 
 ## Repository layout
 
-Folders still holding only a placeholder README name the milestone that fills them. Filled so far: `packages/{tooling,config,logger,db,contracts}`, `apps/api`, `deploy/compose` (Postgres only), `.github/workflows/ci-platform.yml`, `scripts/` (M0.2–M0.4a), `terraform/` root, modules and `per-server/ec2-node-host` (M0.3, M0.4a).
+Folders still holding only a placeholder README name the milestone that fills them. Filled so far: `packages/{tooling,config,logger,db,contracts}`, `apps/api`, `apps/web`, `deploy/compose` (Postgres only), `.github/workflows/ci-platform.yml`, `scripts/` (M0.2–M0.4a), `terraform/` root, modules and `per-server/ec2-node-host` (M0.3, M0.4a).
 
 ```
 apps/                web, api, worker, tf-runner                          (M1.3–M1.6, Phase 3)
@@ -129,6 +129,8 @@ pnpm db:up | db:psql | db:down       # local Postgres (127.0.0.1 only)
 pnpm db:migrate | db:status | db:check   # db:check exits 2 if the DB differs from schema.prisma
 pnpm test:db                         # integration tests in a throwaway database
 pnpm generate                        # Prisma client (runs automatically before lint/typecheck/test)
+pnpm start:api && pnpm dev:web       # API on :3000, UI on http://127.0.0.1:5173 (/api proxied)
+pnpm build                           # web bundle (apps/web/dist), as in CI
 
 # AWS shared infrastructure: one root, no folders to enter
 cd terraform && terraform init && terraform plan && terraform apply
@@ -176,7 +178,8 @@ The sections above describe the **target** design; no platform code exists yet. 
 | M0.4b Shared ALB, deploy, rollback | ✅ 2026-12-12: D23 decided (path-based, `0.0.0.0/0`); root module `alb` (`ALB_ENABLED`), stack `app-route` + module `alb_app_route`, documents `IDP-DeployRelease` (pre-flight, auto-rollback) and `IDP-Rollback`, `scripts/artifact-upload.sh`, `examples/hello-node`. Tested on `web-1` through `http://idp-alb-1690761139.ap-south-1.elb.amazonaws.com/hello/`: deploy v1, v2, rollback to previous, broken v3 rejected by pre-flight with **0 failed requests**; good deploy drops ~0.2 s (fork-mode restart, known limitation); no drift in root/web-1/hello; fixed a `tf.sh` bug (`-out=x.tfplan` skipped the inputs file); user to confirm |
 | M0.4c Public-IP server, real OIDC deploy | ✅ 2026-12-12: module `app_deploy_role` + stack `app-deploy-access` (role `idp-deploy-hello-dev`), reusable `node-deploy.yml` released as **`modules-v0.1.0`**, `scripts/github-app-repo.sh`, app repo **`node-idp-apps/hello-node`** (ID 1493948181). Real run 48981947717: OIDC with no keys, observed `sub` = trust policy exactly, S3 upload, SSM deploy, pre-flight, live. Negative run 48982160571 (branch `trust-test`): `@refs/heads/main` and `environment:prod` both **refused** by STS. Public-IP server `pub-1` bootstrapped, `/idp-health` reachable from the internet, port 22 closed, then destroyed with `tf.sh destroy` (state cleanup added). CI pins shellcheck 0.12.0; user to confirm |
 | M1.3 Fastify API (+ @idp/contracts) | ✅ 2026-12-12: /healthz, /readyz (DB check with timeout), request IDs in all logs, structured errors that never echo input, response contracts enforced; 15 API tests; smoke-tested with plain node (DB down → 503, SIGTERM clean, bad config → exit 1); **CI green on GitHub** (run 48971070739, incl. API smoke test on Linux); user to confirm |
-| M1.4–M1.8 web, OAuth, worker, observability, pipeline engine | planned |
+| M1.4 React shell (`apps/web`) | ✅ 2026-12-12: Vite 8 + React 19 + Tailwind 4 + react-router; routes Dashboard/Apps/New app/Servers/404; `/api` proxy to the API; typed client that validates every body with `@idp/contracts`; dashboard shows API and DB status (verified live with DB up and down, screenshots); 16 tests (mutation-checked), react-hooks lint, rule `web-no-node-builtins` (proven with a planted import); `pnpm build` in CI; user to confirm |
+| M1.5–M1.8 OAuth, worker, observability, pipeline engine | planned |
 | Phases 2–9 | planned, see `PROJECT_STEPS.md` (Phase 9 = host the IDP on EC2, D26) |
 
 ### Open decisions
@@ -190,7 +193,7 @@ The sections above describe the **target** design; no platform code exists yet. 
 1. User: confirm M0.1 (review the Reconstructed D-numbers, pick a licence) and M0.2; add MFA to the IAM user and a budget alert.
 2. User: confirm M0.3, M0.4a–c. Delete everything: `bash scripts/tf.sh destroy -s app-deploy-access -i hello-dev`, `... -s app-route -i hello`, `... -s ec2-node-host -i web-1`, then `bash scripts/teardown.sh`.
 3. User: raise `BUDGET_MONTHLY_USD` (~$40/month now: NAT ~$7, `web-1` ~$8, ALB ~$25); delete the `trust-test` branch of `node-idp-apps/hello-node`.
-4. Stage A (infrastructure) is complete. Next per `PROJECT_STEPS.md`: M1.4 React shell, then M1.5–M1.8 (OAuth, worker, observability, pipeline engine).
+4. Stage A (infrastructure) is complete; M1.4 React shell done. Next per `PROJECT_STEPS.md`: M1.5 GitHub OAuth + RBAC, then M1.6–M1.8 (worker, observability, pipeline engine).
 
 
 ## Known gotchas

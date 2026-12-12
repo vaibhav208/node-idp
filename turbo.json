@@ -17,6 +17,11 @@
     "test": {
       "dependsOn": ["generate", "^generate"],
       "outputs": []
+    },
+    "build": {
+      "dependsOn": ["generate", "^generate"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.test.ts", "!**/*.test.tsx"],
+      "outputs": ["dist/**"]
     }
   }
 }

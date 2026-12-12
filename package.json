@@ -17,6 +17,7 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "build": "turbo run build",
     "deps:check": "depcruise --config packages/tooling/dependency-cruiser.cjs apps packages",
     "db:up": "docker compose -f deploy/compose/compose.yaml --env-file .env up -d --wait postgres",
     "db:down": "docker compose -f deploy/compose/compose.yaml --env-file .env down",
@@ -28,7 +29,9 @@
     "test:db": "pnpm -C packages/db test:db",
     "generate": "turbo run generate",
     "start:api": "pnpm -C apps/api start",
-    "dev:api": "pnpm -C apps/api dev"
+    "dev:api": "pnpm -C apps/api dev",
+    "dev:web": "pnpm -C apps/web dev",
+    "preview:web": "pnpm -C apps/web preview"
   },
   "devDependencies": {
     "@idp/tooling": "workspace:*",

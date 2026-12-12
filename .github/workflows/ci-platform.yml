@@ -29,6 +29,9 @@ jobs:
       - name: pnpm check (format, lint, typecheck, unit tests, dependency rules)
         run: pnpm check
 
+      - name: pnpm build (web bundle)
+        run: pnpm build
+
       # Same shellcheck as the Mac (Homebrew), so local and CI results match.
       - name: shellcheck 0.12.0
         env:

@@ -8,13 +8,15 @@
     "./tsconfig/base.json": "./tsconfig/base.json",
     "./tsconfig/node.json": "./tsconfig/node.json",
     "./tsconfig/pure.json": "./tsconfig/pure.json",
+    "./tsconfig/web.json": "./tsconfig/web.json",
+    "./dependency-cruiser": "./dependency-cruiser.cjs",
     "./eslint": "./eslint.js",
-    "./prettier": "./prettier.json",
-    "./dependency-cruiser": "./dependency-cruiser.cjs"
+    "./prettier": "./prettier.json"
   },
   "dependencies": {
     "@eslint/js": "catalog:",
     "eslint": "catalog:",
+    "eslint-plugin-react-hooks": "catalog:",
     "globals": "catalog:",
     "typescript-eslint": "catalog:"
   }
