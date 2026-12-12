@@ -36,7 +36,7 @@ while [ $# -gt 0 ]; do
     *) die "unknown option: $1 (see --help)" ;;
   esac
 done
-[ -n "$stack" ] && [ -n "$name" ] || die "need -s <stack> and -i <name> (see --help)"
+if [ -z "$stack" ] || [ -z "$name" ]; then die "need -s <stack> and -i <name> (see --help)"; fi
 [[ $stack =~ ^[a-z0-9-]+$ ]] || die "invalid stack name: $stack"
 [[ $name =~ ^[a-z][a-z0-9-]{1,30}[a-z0-9]$ ]] || die "invalid instance name '$name': 3-32 of a-z 0-9 -, starting with a letter"
 
@@ -86,4 +86,13 @@ fi
 
   printf '%s==> %s %s/%s%s (state s3://%s/stacks/%s/%s.tfstate)\n' "$_c_blu" "$cmd" "$stack" "$name" "$_c_off" "$bucket" "$stack" "$name"
   terraform -chdir="$dir" "$cmd" ${var_args[@]+"${var_args[@]}"} "$@"
+
+  # After a destroy that left nothing behind, remove the instance's state file
+  # (older versions stay in the versioned bucket) and its working dir, so
+  # scripts/teardown.sh no longer counts it as a live stack.
+  if [ "$cmd" = destroy ] && [ -z "$(terraform -chdir="$dir" state list 2>/dev/null)" ]; then
+    aws s3 rm --only-show-errors "s3://$bucket/stacks/$stack/$name.tfstate"
+    rm -rf "$TF_DATA_DIR"
+    printf '  state stacks/%s/%s.tfstate removed (stack is empty)\n' "$stack" "$name"
+  fi
 )

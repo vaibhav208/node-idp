@@ -30,7 +30,7 @@ while [ $# -gt 0 ]; do
     *) die "unknown option: $1 (see --help)" ;;
   esac
 done
-[ -n "$server" ] && [ -n "$doc" ] || die "need -s <server> and -d <Document> (see --help)"
+if [ -z "$server" ] || [ -z "$doc" ]; then die "need -s <server> and -d <Document> (see --help)"; fi
 [[ $server =~ ^[a-z][a-z0-9-]{1,30}[a-z0-9]$ ]] || die "invalid server name: $server"
 [[ $doc =~ ^[A-Za-z0-9]+$ ]] || die "invalid document name: $doc (without prefix, e.g. Inspect)"
 [[ $wait_s =~ ^[0-9]+$ ]] || die "-w needs seconds"
@@ -55,7 +55,7 @@ creds=$(idp_aws sts assume-role --role-arn "$operator" --role-session-name "idp-
   id=$(aws ec2 describe-instances \
     --filters "Name=tag:idp:server,Values=$server" "Name=tag:idp:role,Values=node-host" "Name=instance-state-name,Values=running" \
     --query 'Reservations[].Instances[].InstanceId' --output text)
-  [ -n "$id" ] && [ "$id" != None ] || die "no running node host tagged idp:server=$server"
+  if [ -z "$id" ] || [ "$id" = None ]; then die "no running node host tagged idp:server=$server"; fi
   [[ $id =~ ^i-[0-9a-f]+$ ]] || die "more than one running instance tagged idp:server=$server: $id"
 
   ping=$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$id" \

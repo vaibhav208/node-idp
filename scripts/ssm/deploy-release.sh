@@ -39,8 +39,8 @@ as_app() { runuser -u "$APP_USER" -- env HOME=/home/$APP_USER PM2_HOME=/home/$AP
 matches "$APP" '^[a-z][a-z0-9-]{1,18}[a-z0-9]$' || die "bad AppName"
 matches "$ENV" '^[a-z][a-z0-9-]{1,14}$' || die "bad Env"
 matches "$SHA" '^[0-9a-f]{7,64}$' || die "bad Sha"
-matches "$PORT" '^[1-9][0-9]{3,4}$' && [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ] || die "Port must be 1024..65535"
-matches "$MEM" '^[1-9][0-9]{1,4}$' && [ "$MEM" -ge 16 ] && [ "$MEM" -le 65535 ] || die "MemoryMb must be 16..65535"
+if ! matches "$PORT" '^[1-9][0-9]{3,4}$' || [ "$PORT" -lt 1024 ] || [ "$PORT" -gt 65535 ]; then die "Port must be 1024..65535"; fi
+if ! matches "$MEM" '^[1-9][0-9]{1,4}$' || [ "$MEM" -lt 16 ] || [ "$MEM" -gt 65535 ]; then die "MemoryMb must be 16..65535"; fi
 id -u "$APP_USER" >/dev/null 2>&1 || die "server not bootstrapped (run IDP-BootstrapHost first)"
 
 BASE=/var/www/idp/$APP
@@ -49,7 +49,7 @@ NGINX_FILE=/etc/nginx/default.d/idp-$APP.conf
 
 # Another app on this server must not own the port (D29).
 for f in /etc/nginx/default.d/idp-*.conf; do
-  [ -f "$f" ] && [ "$f" != "$NGINX_FILE" ] || continue
+  if [ ! -f "$f" ] || [ "$f" = "$NGINX_FILE" ]; then continue; fi
   if grep -q "127\.0\.0\.1:$PORT/" "$f"; then die "port $PORT is already used by $(basename "$f" .conf)"; fi
 done
 
