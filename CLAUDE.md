@@ -46,7 +46,7 @@ The project is public on GitHub and will be written up on Medium, so **everythin
 
 ## Repository layout
 
-Folders still holding only a placeholder README name the milestone that fills them. Filled so far: `packages/{tooling,config,logger,db,contracts}`, `apps/api`, `apps/web`, `deploy/compose` (Postgres only), `.github/workflows/ci-platform.yml`, `scripts/` (M0.2–M0.4a), `terraform/` root, modules and `per-server/ec2-node-host` (M0.3, M0.4a).
+Folders still holding only a placeholder README name the milestone that fills them. Filled so far: `packages/{tooling,config,logger,db,contracts,domain}`, `packages/providers/github` (OAuth only), `apps/api`, `apps/web`, `deploy/compose` (Postgres only), `.github/workflows/ci-platform.yml`, `scripts/` (M0.2–M0.4a), `terraform/` root, modules and `per-server/ec2-node-host` (M0.3, M0.4a).
 
 ```
 apps/                web, api, worker, tf-runner                          (M1.3–M1.6, Phase 3)
@@ -179,7 +179,8 @@ The sections above describe the **target** design; no platform code exists yet. 
 | M0.4c Public-IP server, real OIDC deploy | ✅ 2026-12-12: module `app_deploy_role` + stack `app-deploy-access` (role `idp-deploy-hello-dev`), reusable `node-deploy.yml` released as **`modules-v0.1.0`**, `scripts/github-app-repo.sh`, app repo **`node-idp-apps/hello-node`** (ID 1493948181). Real run 48981947717: OIDC with no keys, observed `sub` = trust policy exactly, S3 upload, SSM deploy, pre-flight, live. Negative run 48982160571 (branch `trust-test`): `@refs/heads/main` and `environment:prod` both **refused** by STS. Public-IP server `pub-1` bootstrapped, `/idp-health` reachable from the internet, port 22 closed, then destroyed with `tf.sh destroy` (state cleanup added). CI pins shellcheck 0.12.0; user to confirm |
 | M1.3 Fastify API (+ @idp/contracts) | ✅ 2026-12-12: /healthz, /readyz (DB check with timeout), request IDs in all logs, structured errors that never echo input, response contracts enforced; 15 API tests; smoke-tested with plain node (DB down → 503, SIGTERM clean, bad config → exit 1); **CI green on GitHub** (run 48971070739, incl. API smoke test on Linux); user to confirm |
 | M1.4 React shell (`apps/web`) | ✅ 2026-12-12: Vite 8 + React 19 + Tailwind 4 + react-router; routes Dashboard/Apps/New app/Servers/404; `/api` proxy to the API; typed client that validates every body with `@idp/contracts`; dashboard shows API and DB status (verified live with DB up and down, screenshots); 16 tests (mutation-checked), react-hooks lint, rule `web-no-node-builtins` (proven with a planted import); `pnpm build` in CI; **CI green on GitHub** (run 49010059481); user to confirm |
-| M1.5–M1.8 OAuth, worker, observability, pipeline engine | planned |
+| M1.5 GitHub OAuth + roles (D30) | ✅ 2026-12-12: `@idp/domain` port `IdentityProvider`, `@idp/provider-github` (PKCE, `read:org`, org membership, token revoked at once), `identity.sessions` (HMAC of the cookie token only), API `/auth/*` and `/users`, `requireRole`, Origin check, audit events, web sign-in, route guard, admin Users page; 138 unit + 53 DB tests, protections mutation-checked; **real sign-in verified** (user `vaibhav208` = admin, 1 session with a 32-byte hash, audit trail, no revocation warning); needed the org to approve the OAuth app (Third-party access); CI green (run 49012405589); user to confirm |
+| M1.6–M1.8 worker, observability, pipeline engine | planned |
 | Phases 2–9 | planned, see `PROJECT_STEPS.md` (Phase 9 = host the IDP on EC2, D26) |
 
 ### Open decisions
@@ -193,11 +194,12 @@ The sections above describe the **target** design; no platform code exists yet. 
 1. User: confirm M0.1 (review the Reconstructed D-numbers, pick a licence) and M0.2; add MFA to the IAM user and a budget alert.
 2. User: confirm M0.3, M0.4a–c. Delete everything: `bash scripts/tf.sh destroy -s app-deploy-access -i hello-dev`, `... -s app-route -i hello`, `... -s ec2-node-host -i web-1`, then `bash scripts/teardown.sh`.
 3. User: raise `BUDGET_MONTHLY_USD` (~$40/month now: NAT ~$7, `web-1` ~$8, ALB ~$25); delete the `trust-test` branch of `node-idp-apps/hello-node`.
-4. Stage A (infrastructure) is complete; M1.4 React shell done. Next per `PROJECT_STEPS.md`: M1.5 GitHub OAuth + RBAC, then M1.6–M1.8 (worker, observability, pipeline engine).
+4. Stage A (infrastructure) is complete; M1.4 and M1.5 done. Next per `PROJECT_STEPS.md`: M1.6 worker + audit relay, then M1.7–M1.8 (observability, pipeline engine).
 
 
 ## Known gotchas
 
+- GitHub OAuth App settings: copy only the value into **Redirect URI** (`<IDP_PUBLIC_URL>/api/auth/github/callback`), no notes after it. An org that restricts third-party apps must approve the app (org Settings → Third-party access), otherwise sign-in ends in `org_restricted`.
 - macOS on arm64: prefer arm64 images/binaries; the NAT instance default `t4g.micro` is also arm64 (unrelated to the Mac). macOS ships BSD `sed`/`date`, so scripts must work with both BSD and GNU or use portable forms.
 - Shell variables override `.env` values: an exported `AWS_ACCESS_KEY_ID` in the shell wins over the one in `.env`.
 - Keep `.gitignore` exceptions in mind: `terraform/.gitignore` ignores `*.tfvars.json` except `per-server/*/examples/*.tfvars.json`.

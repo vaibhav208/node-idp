@@ -19,6 +19,7 @@ pnpm preview:web                # serve the built bundle on the same port
   - the API's own error code (for example `NOT_FOUND`), with its `requestId`;
   - `HTTP_ERROR`: a non-2xx without a valid error body.
   - `/readyz` treats 503 as a valid answer (`not_ready`), not as an error.
+- **Sign-in:** every page except `/login` needs a session (`RequireAuth`); the app asks `GET /auth/me` once. `/login` shows a fixed text per `?error=` code (never text from the URL). The sidebar shows who is signed in and a Sign out button. The **Users** page (admin only) lists users and changes roles; the API enforces the roles, the UI only mirrors them.
 - **Dashboard** polls API and database status every 10 seconds and cancels requests when the page is left.
 
 ## Layout
@@ -27,7 +28,8 @@ pnpm preview:web                # serve the built bundle on the same port
 |---|---|
 | `src/main.tsx` | `StrictMode` + `BrowserRouter` |
 | `src/App.tsx` | Routes: `/`, `/apps`, `/apps/new`, `/servers`, anything else → not found |
-| `src/layout/Shell.tsx` | Sidebar navigation and page frame |
+| `src/layout/Shell.tsx` | Sidebar navigation (filtered by role), account box and page frame |
+| `src/auth/AuthContext.tsx` | `AuthProvider`, `RequireAuth`, `RequireRole`, `useUser` |
 | `src/pages/` | One file per page. `NewAppPage` lists the five wizard steps (Upload code, Pipeline, Server, Review, Apply), filled in Phases 2–4 |
 | `src/api/client.ts` | Typed `getJson`, `getHealth`, `getReadiness` |
 | `*.test.ts(x)` | Vitest + jsdom + Testing Library |

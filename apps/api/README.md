@@ -12,6 +12,10 @@ curl -i 127.0.0.1:3000/readyz
 | Route | Response |
 |---|---|
 | `GET /healthz` | `200 {status:"ok", service, version, uptimeSeconds}`: the process is up |
+| `GET /auth/github/login` | 302 to GitHub (state + PKCE in a signed, single-use cookie) |
+| `GET /auth/github/callback` | checks state, signs in org members, sets the session cookie, 302 to the web app (`/login?error=<code>` on failure) |
+| `GET /auth/me` / `POST /auth/logout` | current user (401 if signed out) / end the session |
+| `GET /users`, `PATCH /users/:id` | admin only: list users, change a role (never your own) |
 | `GET /readyz` | `200 {status:"ready", checks:{database:"ok"}}` or `503 not_ready` when `SELECT 1` fails or takes over 2 s |
 
 ## Behaviour
