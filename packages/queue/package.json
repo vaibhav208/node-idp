@@ -1,0 +1,27 @@
+{
+  "name": "@idp/queue",
+  "version": "0.0.0",
+  "private": true,
+  "description": "pg-boss wrapper: queue names, job payloads, retries and dead letters",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "test:db": "vitest run --config vitest.db.config.js"
+  },
+  "dependencies": {
+    "@idp/logger": "workspace:*",
+    "pg-boss": "catalog:"
+  },
+  "devDependencies": {
+    "@idp/tooling": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

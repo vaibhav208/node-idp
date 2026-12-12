@@ -415,3 +415,39 @@ describe('migrations', () => {
     ).not.toThrow();
   });
 });
+
+describe('events.outbox', () => {
+  const aggregateId = randomUUID();
+
+  it('defaults: unpublished, no attempts, available now', async () => {
+    const { rows } = await sql.query<{ published_at: Date | null; attempts: number; ok: boolean }>(
+      `INSERT INTO events.outbox (aggregate_type, aggregate_id, event_type, payload)
+       VALUES ('system', $1, 'system.ping', '{"message":"x"}')
+       RETURNING published_at, attempts, available_at <= now() AS ok`,
+      [aggregateId],
+    );
+    expect(rows[0]).toEqual({ published_at: null, attempts: 0, ok: true });
+  });
+
+  it.each(['Created', 'created', 'a..b', 'a.B'])('rejects event type %j', async (type) => {
+    await expectSqlState(
+      sql.query(
+        `INSERT INTO events.outbox (aggregate_type, aggregate_id, event_type, payload)
+         VALUES ('system', $1, $2, '{}')`,
+        [aggregateId, type],
+      ),
+      SQLSTATE.checkViolation,
+    );
+  });
+
+  it('rejects negative attempts', async () => {
+    await expectSqlState(
+      sql.query(
+        `INSERT INTO events.outbox (aggregate_type, aggregate_id, event_type, payload, attempts)
+         VALUES ('system', $1, 'system.ping', '{}', -1)`,
+        [aggregateId],
+      ),
+      SQLSTATE.checkViolation,
+    );
+  });
+});

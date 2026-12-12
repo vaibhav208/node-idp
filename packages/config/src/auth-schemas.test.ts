@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig } from './load-config.ts';
-import { githubOAuthEnv, sessionEnv } from './schemas.ts';
+import { githubOAuthEnv, sessionEnv, workerEnv } from './schemas.ts';
 
 const oauth = {
   GITHUB_OAUTH_CLIENT_ID: 'Ov23liAbCdEfGhIjKlMn',
@@ -67,6 +67,29 @@ describe('sessionEnv', () => {
     [{ ...session, IDP_PUBLIC_URL: 'ftp://example.com' }, 'IDP_PUBLIC_URL'],
   ])('rejects %j', (env, key) => {
     const found = problems(() => loadConfig({ session: sessionEnv }, env));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(new RegExp(`^${key}: `));
+  });
+});
+
+describe('workerEnv', () => {
+  it('has safe defaults', () => {
+    expect(loadConfig({ worker: workerEnv }, {}).worker).toEqual({
+      OUTBOX_POLL_MS: 1000,
+      OUTBOX_BATCH_SIZE: 50,
+      OUTBOX_MAX_ATTEMPTS: 10,
+    });
+  });
+
+  it.each([
+    ['OUTBOX_POLL_MS', '10'],
+    ['OUTBOX_POLL_MS', '999999'],
+    ['OUTBOX_BATCH_SIZE', '0'],
+    ['OUTBOX_BATCH_SIZE', '501'],
+    ['OUTBOX_MAX_ATTEMPTS', '0'],
+    ['OUTBOX_MAX_ATTEMPTS', 'many'],
+  ])('rejects %s=%s', (key, value) => {
+    const found = problems(() => loadConfig({ worker: workerEnv }, { [key]: value }));
     expect(found).toHaveLength(1);
     expect(found[0]).toMatch(new RegExp(`^${key}: `));
   });

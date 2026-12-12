@@ -222,15 +222,22 @@ model OutboxEvent {
   id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   aggregateType String    @map("aggregate_type")
   aggregateId   String    @map("aggregate_id") @db.Uuid
+  /// dotted lowercase, e.g. "system.ping" (CHECK)
   eventType     String    @map("event_type")
   payload       Json      @db.JsonB
+  /// The user who caused the event (plain ID, no FK across modules); null = the system.
+  actorId       String?   @map("actor_id") @db.Uuid
+  /// Request or job ID the event came from, for tracing.
+  correlationId String?   @map("correlation_id")
   occurredAt    DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  /// The relay won't try again before this time (backoff after a failed publish).
+  availableAt   DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
   publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
   /// >= 0 (CHECK)
   attempts      Int       @default(0)
   lastError     String?   @map("last_error")
 
-  @@index([publishedAt, occurredAt])
+  @@index([publishedAt, availableAt])
   @@map("outbox")
   @@schema("events")
 }

@@ -11,6 +11,15 @@ export {
   isDatabaseKey,
   isGitHubOAuthKey,
   isSessionKey,
+  isWorkerKey,
   sessionEnv,
+  workerEnv,
 } from './schemas.ts';
-export type { ApiEnv, AppEnv, DatabaseEnv, GitHubOAuthEnv, SessionEnv } from './schemas.ts';
+export type {
+  ApiEnv,
+  AppEnv,
+  DatabaseEnv,
+  GitHubOAuthEnv,
+  SessionEnv,
+  WorkerEnv,
+} from './schemas.ts';

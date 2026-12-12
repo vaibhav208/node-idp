@@ -141,6 +141,23 @@ jobs:
           esac
           kill %1
 
+      - name: Worker smoke test (outbox → queue → handler → audit, clean shutdown)
+        run: |
+          node apps/worker/src/main.ts > worker.log 2>&1 &
+          worker=$!
+          for _ in $(seq 1 60); do grep -q 'worker started' worker.log && break; sleep 0.5; done
+          grep -q 'worker started' worker.log
+          node apps/worker/src/emit-ping.ts "ci smoke test"
+          for _ in $(seq 1 40); do grep -q 'event handled' worker.log && break; sleep 0.5; done
+          grep -q 'event handled' worker.log
+          kill -TERM "$worker"
+          wait "$worker"
+          grep -q 'shutting down' worker.log
+
+      - name: Worker log (on failure)
+        if: failure()
+        run: cat worker.log || true
+
       - name: API log (on failure)
         if: failure()
         run: cat api.log || true

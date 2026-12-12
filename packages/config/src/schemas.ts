@@ -42,11 +42,19 @@ export const sessionEnv = z.object({
     .transform((url) => url.replace(/\/+$/, '')),
 });
 
+/** Worker: how the outbox relay polls and when it gives up on an event. */
+export const workerEnv = z.object({
+  OUTBOX_POLL_MS: z.coerce.number().int().min(100).max(60_000).default(1000),
+  OUTBOX_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(50),
+  OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(10),
+});
+
 export type AppEnv = z.output<typeof appEnv>;
 export type DatabaseEnv = z.output<typeof databaseEnv>;
 export type ApiEnv = z.output<typeof apiEnv>;
 export type GitHubOAuthEnv = z.output<typeof githubOAuthEnv>;
 export type SessionEnv = z.output<typeof sessionEnv>;
+export type WorkerEnv = z.output<typeof workerEnv>;
 
 /** Predicates for readEnvFile, so each process reads only its own keys. */
 export const isAppKey = (key: string): boolean => key in appEnv.shape;
@@ -54,3 +62,4 @@ export const isDatabaseKey = (key: string): boolean => key in databaseEnv.shape;
 export const isApiKey = (key: string): boolean => key in apiEnv.shape;
 export const isGitHubOAuthKey = (key: string): boolean => key in githubOAuthEnv.shape;
 export const isSessionKey = (key: string): boolean => key in sessionEnv.shape;
+export const isWorkerKey = (key: string): boolean => key in workerEnv.shape;

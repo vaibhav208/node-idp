@@ -1,0 +1,30 @@
+{
+  "name": "@idp/worker",
+  "version": "0.0.0",
+  "private": true,
+  "description": "IDP background worker: outbox relay and domain event handlers on pg-boss",
+  "type": "module",
+  "scripts": {
+    "start": "node src/main.ts",
+    "dev": "node --watch src/main.ts",
+    "emit-ping": "node src/emit-ping.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "test:db": "vitest run --config vitest.db.config.js"
+  },
+  "dependencies": {
+    "@idp/config": "workspace:*",
+    "@idp/db": "workspace:*",
+    "@idp/events": "workspace:*",
+    "@idp/logger": "workspace:*",
+    "@idp/queue": "workspace:*"
+  },
+  "devDependencies": {
+    "@idp/tooling": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
