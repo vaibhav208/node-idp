@@ -5,9 +5,13 @@ import { createPrismaClient, databaseUrl, insertOutbox } from '@idp/db';
 import { newEvent } from '@idp/events';
 import { randomUUID } from 'node:crypto';
 
+// Only database keys; exported shell variables win over .env (CI has no .env).
+const fromShell = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => isDatabaseKey(key)),
+);
 const env = loadConfig(
   { db: databaseEnv },
-  { ...readEnvFile(new URL('../../../.env', import.meta.url), isDatabaseKey) },
+  { ...readEnvFile(new URL('../../../.env', import.meta.url), isDatabaseKey), ...fromShell },
 );
 const prisma = createPrismaClient(databaseUrl(env.db));
 try {
