@@ -1,0 +1,191 @@
+# IDP for Node.js apps: architecture
+
+**Version 0.4 (2026-12-12).** Rewritten from scratch because v0.3 was lost. Decisions D2, D15, D18, D19, D21, D22 and D23 keep their original numbers and content, as recorded in `CLAUDE.md`. The other D-numbers (§11) were **reconstructed** from the design summary in `CLAUDE.md`. Their numbering and wording may differ from v0.3, and they are marked *reconstructed* until reviewed.
+
+---
+
+## 1. Purpose and scope
+
+A self-service **Internal Developer Platform** that takes a Node.js app from a ZIP upload to a running deployment on **AWS EC2**, with no hand-written CI code.
+
+**In scope:** Node.js apps; EC2 hosts running **PM2** behind **Nginx**; remote execution through **AWS Systems Manager**; CI/CD in **GitHub Actions** with **OIDC**; infrastructure through **Terraform**.
+
+**Out of scope:** Kubernetes/EKS, microservices, containers on the target servers, languages other than Node.js, and static AWS keys in CI.
+
+The project is public and must be runnable by a stranger. Everything account-, org- or region-specific lives in `.env`.
+
+## 2. Developer journey
+
+1. **Upload** the app's code as a ZIP.
+2. The platform creates a **new GitHub repo** in the org with the full codebase. It sets the repo-level OIDC subject template (D19).
+3. **Build the pipeline** by dragging CI/CD modules (install, lint, test, build, package, deploy, ...). No code is written.
+4. **Choose a server:** an existing node host, or a new one (Private + ALB, or Public IP; D2).
+5. **Review:** the Terraform plan for new infrastructure, plus the generated workflow and config diff.
+6. **Apply:** create the per-environment OIDC deploy role (`app-deploy-access` stack), push the generated workflow, and run the pipeline.
+7. The **dashboard** shows status, deploy history, logs and metrics, and offers **rollback**.
+
+## 3. Principles and constraints
+
+- Use open-source, low-cost components; no managed services that need a monthly minimum unless chosen in `.env` (for example `NAT_MODE=gateway`).
+- **No SSH.** All remote changes run through versioned IDP SSM Documents with validated parameters.
+- **No long-lived credentials in CI.** GitHub OIDC → one role per app environment.
+- **Least privilege by tags and paths.** Roles act only on `idp:role=node-host` instances and `/idp/apps/` roles, inside the permissions boundary `idp-apps-boundary`.
+- **Secrets never printed or committed.** Config errors name the key, never the value.
+- **Everything reproducible from `.env`** plus `terraform apply`.
+
+## 4. System context
+
+```
+ Developer ──browser──▶ web (React) ──HTTP──▶ api (Fastify) ──▶ PostgreSQL
+                                               │   ▲                ▲
+                                     outbox ───┘   │                │
+                                               worker (pg-boss) ────┤
+                                                   │                │
+                                               tf-runner ───────────┘
+                                                   │ Terraform
+   GitHub (App, repos, Actions) ◀──────────────────┤
+                                                   ▼
+   AWS: VPC · ALB · EC2 node hosts (PM2+Nginx) · SSM · S3 (state, artifacts) · IAM (OIDC)
+```
+
+- The platform runs locally or on one host with **Docker Compose**: `web`, `api`, `worker`, `tf-runner` and `postgres`. The `observability` profile adds Grafana, Loki, Alloy, Telegraf and InfluxDB 3 Core.
+- GitHub Actions builds each app, uploads the tested artifact to the S3 artifacts bucket, and then deploys it through SSM (D18).
+
+## 5. Modules and code layering
+
+**Ports and adapters:** `@idp/domain` defines the interfaces (ports). `packages/providers/*` implement them.
+
+```
+apps/*            → any package          (apps/web → contracts only)
+orchestrator      → domain, events, logger, telemetry
+providers/*       → domain, config, logger, telemetry, renderers   (never another provider)
+pipeline-engine   → domain, pipeline-catalog
+pipeline-catalog  → domain, config, logger
+renderers         → domain
+db, queue, events → config, logger
+telemetry         → config
+domain            → contracts
+contracts, config, logger, tooling → nothing
+```
+
+- `contracts`, `domain`, `renderers` and `pipeline-engine` are **pure**: no Node built-ins and no I/O.
+- Packages export TypeScript source. Node runs it through type stripping, so there is no build step.
+- dependency-cruiser enforces the layering (`pnpm deps:check`, part of `pnpm check`).
+
+## 6. Data
+
+PostgreSQL 18, **one schema per module**, IDs from `uuidv7()`.
+
+| Schema | Tables |
+|---|---|
+| `identity` | users |
+| `inventory` | aws_accounts, servers, catalog_options |
+| `apps` | applications, repositories, environments, spec_revisions |
+| `audit` | events (append-only) |
+| `events` | outbox |
+
+- Foreign keys only inside a module; cross-module references are plain ID columns.
+- The database enforces these constraints:
+  - unique `(server_id, port)`, `(server_id, deploy_path)` and `(domain)`;
+  - CHECKs on the app name, the port (1024–65535), memory (> 0), the deploy path (`^/var/www/idp/[a-z0-9-]{3,40}$`) and 12-digit account IDs;
+  - a trigger that rejects UPDATE, DELETE and TRUNCATE on `audit.events`.
+- Prisma 7 manages migrations. Triggers and CHECKs are written by hand in migration SQL.
+
+## 7. AWS infrastructure
+
+**Root stack** (`terraform/`, one `terraform apply`, local state):
+
+| Module | Creates |
+|---|---|
+| `state_backend` | S3 bucket for per-server state (native locking, `use_lockfile`) |
+| `artifacts` | S3 bucket for build artifacts (D18) |
+| `network` | VPC (`VPC_CIDR`), public + private subnets over `AZ_COUNT` AZs, S3 gateway endpoint (D21) |
+| `nat_instance` / `nat_gateway` | Egress for private subnets according to `NAT_MODE` (D21) |
+| `node_host` | Instance role and profile for node hosts (SSM core, read artifacts) |
+| `platform_iam` | Operator role (SSM on `idp:role=node-host` only), `idp-apps-boundary` (D22) |
+| `github_oidc` | GitHub OIDC identity provider |
+| `ssm_documents` | Versioned IDP SSM Documents built from `scripts/*.sh` |
+
+**Per-server and per-app stacks** (`terraform/per-server/`, S3 state `stacks/<stack>/<name>.tfstate`):
+
+- `ec2-node-host`: one server, **Private + ALB** (default) or **Public IP**, no Elastic IP (D2). Tagged `idp:role=node-host` and `idp:server=<name>`.
+- `app-deploy-access`: one IAM role per app environment for GitHub OIDC (D15, D19).
+- The shared ALB (M0.4b; how apps are addressed is decided in D23).
+
+## 8. Deploy flow
+
+1. **CI (in the app repo):** the generated workflow runs the chosen modules, then calls the reusable `node-deploy.yml@modules-v*` in the platform repo.
+2. **Authenticate:** the job requests a GitHub OIDC token and assumes the app environment's role. The trust policy pins the `sub` claim (D19):
+   `repo:<org>@<org-id>/<repo>@<repo-id>:environment:<env>:job_workflow_ref:<org>/idp/.github/workflows/node-deploy.yml@refs/tags/modules-v*`
+3. **Upload:** the built and tested artifact goes to `s3://<artifacts>/<app>/<env>/<sha>.tgz` (D18).
+4. **Deploy:** an SSM Document runs on the target host, chosen by the `idp:server` tag. It:
+   - downloads the artifact into `releases/<sha>` and links `shared/` (env file, logs);
+   - switches the `current` symlink;
+   - reloads PM2 and renders and reloads the Nginx config.
+5. **Rollback:** switch `current` back to the previous release and reload PM2.
+
+Server layout: `/var/www/idp/<app>/{releases/<sha>, shared/, current → releases/<sha>}`.
+
+## 9. Observability
+
+- **Logs:** pino JSON → stdout → Grafana Alloy → Loki, with redaction, request and correlation IDs carried by AsyncLocalStorage.
+- **Metrics:** OpenTelemetry → Telegraf → InfluxDB 3 Core (about 72 h queryable). Long-range history (deploys, durations, outcomes) comes from Postgres.
+- **Dashboards:** Grafana, provisioned from `observability/grafana`.
+
+## 10. Roadmap
+
+| Milestone | Content | Status |
+|---|---|---|
+| A1, A2 | New AWS account (ap-south-1), GitHub org + platform repo | user, in progress |
+| **M0.1** | This document, repo scaffold, `.env.example`, ignore rules | ✅ delivered, awaiting confirmation |
+| M0.2 | Mac toolchain: `setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh` | next |
+| M1.1 | Monorepo foundation: tooling, config, logger, Compose Postgres, CI | planned |
+| M1.2 | DB schema, migrations, DB tests | planned |
+| M0.3 | Shared AWS infrastructure (root stack), `verify-platform.sh` | planned (needs A1) |
+| M0.4a | Private server `web-1`, SSM Inspect and BootstrapHost | planned |
+| M0.4b | Shared ALB, deploy SSM Documents, hello-world, rollback | planned (needs D23) |
+| M0.4c | Public-IP variant, real OIDC deploy from a repo | planned |
+| M1.3–M1.8 | API, web shell, GitHub OAuth + RBAC, worker + audit, observability, pipeline catalogue + engine | planned |
+| Phase 2 | GitHub App: repo from ZIP, OIDC template | planned |
+| Phase 3 | AWS integration: accounts, servers through tf-runner | planned |
+| Phase 4 | Deploy config (port, path, memory, env, secrets) | planned |
+| Phase 5 | Drag-and-drop builder UI | planned |
+| Phase 6 | Review and Apply | planned |
+| Phase 7 | Dashboard (status, history, rollback, logs, metrics) | planned |
+| Phase 8 | Hardening | planned |
+
+## 11. Decision log
+
+Status values: **Accepted** (recorded in `CLAUDE.md`), **Reconstructed** (rebuilt on 2026-12-12 from the design summary, to be reviewed), **Open**.
+
+| ID | Decision | Status |
+|---|---|---|
+| D1 | **Modular monolith** run with Docker Compose (`web`, `api`, `worker`, `tf-runner`, Postgres). No Kubernetes, EKS or microservices. | Reconstructed |
+| D2 | **Server placement:** no Elastic IPs. Every new server offers **Private + ALB** (default; private subnet behind one shared ALB in public subnets) or **Public IP**. Servers are tagged `idp:role=node-host`, `idp:server=<name>`. | Accepted |
+| D3 | **Remote execution only through versioned IDP SSM Documents** with `allowedPattern`-validated parameters. No SSH, never free-form `AWS-RunShellScript`. | Reconstructed |
+| D4 | **Ports and adapters:** `@idp/domain` defines the ports; `packages/providers/*` implement them; providers never import each other. | Reconstructed |
+| D5 | **PostgreSQL, one schema per module**, FKs only inside a module, `uuidv7()` IDs, invariants enforced in the DB. | Reconstructed |
+| D6 | **Domain events through a transactional outbox**, processed by the worker on **pg-boss** (no separate broker). | Reconstructed |
+| D7 | **Contract-first API:** Zod schemas in `@idp/contracts`, shared by api and web. | Reconstructed |
+| D8 | **Terraform** for all AWS resources: one root stack for shared infrastructure plus per-server and per-app stacks run by the tf-runner. | Reconstructed |
+| D9 | **Runtime:** Node.js under **PM2** behind **Nginx** on Amazon Linux EC2 hosts. | Reconstructed |
+| D10 | **Release layout** `releases/<sha>`, `shared/`, `current` symlink; rollback = switch the symlink. | Reconstructed |
+| D11 | **Logging:** pino JSON → stdout → Alloy → Loki, with redaction and correlation IDs. | Reconstructed |
+| D12 | **Metrics:** OpenTelemetry → Telegraf → InfluxDB 3 Core (about 72 h); long-range history from Postgres. | Reconstructed |
+| D13 | **All user-specific config in `.env`**; Terraform parses `.env` directly (no root tfvars); each process reads only the keys it needs. | Reconstructed |
+| D14 | **TypeScript source, no build step** (Node type stripping); versions pinned (TS 6.0.3, Prisma 7.10.1, pnpm 12.22.0). | Reconstructed |
+| D15 | **OIDC deploy access:** one IAM role **per app environment**, created during Apply by the `app-deploy-access` stack, path `/idp/apps/`, boundary `idp-apps-boundary`. | Accepted |
+| D16 | **Pipeline modules** are composite actions (`action.yml`) plus metadata (`module.yaml`); the engine generates the app's workflow, which calls the reusable deploy workflow. | Reconstructed |
+| D17 | **Release tags:** `platform-v*`, `modules-v*` (pipeline modules + reusable deploy workflow), `terraform-v*`. | Reconstructed |
+| D18 | **Build in CI, deploy the tested artifact** through the S3 artifacts bucket; servers never build. | Accepted |
+| D19 | **OIDC subject:** repo-level template (`use_default=false`; keys `repo`, `context`, `job_workflow_ref`) set on every repo the platform creates, because org templates are not inherited. Trust pins `repo:<org>@<org-id>/<repo>@<repo-id>:environment:<env>:job_workflow_ref:<org>/idp/.github/workflows/node-deploy.yml@refs/tags/modules-v*`. | Accepted |
+| D20 | **Terraform state:** the root uses local state (it creates the state bucket); per-server stacks use S3 with native locking (`use_lockfile`, Terraform ≥ 1.10). Moving root state to S3 later is optional. | Reconstructed |
+| D21 | **Network:** VPC (`VPC_CIDR`, `AZ_COUNT` 2–3), public and private subnets, S3 gateway endpoint, NAT via `NAT_MODE` = `instance` (default, Amazon Linux 2023 + iptables), `gateway` or `none`. | Accepted |
+| D22 | **Tag-scoped roles:** operator and CI roles may target only instances tagged `idp:role=node-host`. | Accepted |
+| D23 | **App addressing through the ALB without a domain** (path-based on the ALB DNS name vs buying a domain) and **allowed ingress CIDRs** (user's IP vs anyone; `INGRESS_CIDRS`). Must be decided before M0.4b. | Open |
+| D24 | **Development machine is macOS (Apple Silicon)** with tools from Homebrew, replacing WSL2. Scripts must work with BSD and GNU tools. *(new, 2026-12-12)* | Accepted |
+
+### Other open points
+
+- Licence for the public repo (MIT suggested).
+- Optional: move the root Terraform state into S3.

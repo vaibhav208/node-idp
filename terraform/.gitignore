@@ -1,0 +1,17 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform.tfstate.lock.info
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+state-backups/
+
+# Variable files hold account-specific values; only the examples are committed.
+*.tfvars
+*.tfvars.json
+!per-server/*/examples/*.tfvars.json
+
+# .terraform.lock.hcl IS committed (pins provider versions and checksums).

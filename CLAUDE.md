@@ -1,0 +1,184 @@
+# CLAUDE.md: IDP for Node.js apps
+
+Context for Claude when working in this repository. Read this first, then `docs/ARCHITECTURE.md` (v0.4) for the full design and decision log (D1–D24; D-numbers marked *Reconstructed* still need the owner's review).
+
+## What this is
+
+A self-service **Internal Developer Platform (IDP)** that deploys Node.js apps to **AWS EC2** with **PM2** behind **Nginx**, driven through **AWS Systems Manager** (no SSH), with CI/CD in **GitHub Actions** using **OIDC** (no static keys in CI).
+
+Developer journey: upload code (ZIP) → the platform creates a **new GitHub repo** for that app with the full codebase → the developer arranges CI/CD modules by **drag and drop** (no code written) → picks an **existing server or creates a new one** → Review (plan) → **Apply**. Apply sets up OIDC deploy access for the new repo automatically, pushes the generated workflow, and runs the pipeline.
+
+The project is public on GitHub and will be written up on Medium, so **everything user-specific lives in `.env`** and the README must let a stranger run it.
+
+## People and accounts
+
+- Owner: Tapan. As of 2026-12-12 works on **macOS 27 (Apple Silicon, arm64)**, user `vaibhav`, repo at `/Users/vaibhav/Developer/IDP`. The earlier WSL2 repo is gone; the project is being **rebuilt from scratch** with the same design. Tools come from **Homebrew** (`scripts/setup-mac.sh`).
+- GitHub org: `vaibhav-idp` (user `vaibhav2020555`). All repos are public.
+- AWS: a **brand-new account to be created** in **ap-south-1** (Mumbai), used with **IAM-user access keys in `.env`** (`AWS_AUTH_METHOD=keys`). Earlier accounts are abandoned; nothing of theirs is reused.
+
+## Working rules (from the original brief; follow them)
+
+1. Act as a senior platform engineer. Work **step by step, one milestone at a time**, and **wait for the user's confirmation** after each milestone before starting the next.
+2. Give **exact commands and file paths**, say which folder to run them in (repo root in the macOS Terminal unless stated), and explain **why** briefly.
+3. Prefer **open-source and cost-effective** tools. **No Kubernetes, EKS or microservices.** Target only **Node.js on EC2 with PM2 and Nginx**.
+4. **Variablise everything** in `.env`; nothing account-, org- or region-specific is hardcoded.
+5. **Never commit or print secrets.** `.env`, state files and tfvars are git-ignored. Don't echo keys or passwords in scripts or logs. If the user pastes a secret or one-time code, tell them not to.
+6. Test before handing over: run the checks (`pnpm check`, shellcheck, `terraform validate`/`plan`) and say plainly what was and wasn't verified.
+7. Keep `docs/ARCHITECTURE.md` in sync when a decision changes (add or revise a D-number in §11 and update the roadmap in §10).
+
+## Architecture in one screen
+
+- **Modular monolith**, run with Docker Compose: `web` (React + Vite + TS + Tailwind), `api` (Fastify + Zod), `worker` (pg-boss), `tf-runner` (Terraform jobs), PostgreSQL. Profile `observability`: Grafana, InfluxDB 3 Core, Telegraf, Loki, Grafana Alloy.
+- **Ports and adapters:** `@idp/domain` defines the interfaces; `packages/providers/*` implement them (GitHub, AWS EC2/SSM/IAM, Terraform, Node/PM2, Nginx).
+- **Domain events** through a transactional outbox; **one Postgres schema per module**; contract-first API (`@idp/contracts`).
+- **Remote execution only through versioned SSM Documents** with `allowedPattern`-validated parameters; never free-form `AWS-RunShellScript`.
+- **Build in CI, deploy the tested artifact** through the S3 artifacts bucket (D18). Release layout on servers: `releases/<sha>`, `shared/`, `current` symlink (rollback = switch the symlink).
+- **OIDC deploy access (D15, D19):** one IAM role **per app environment**, created during Apply by the `app-deploy-access` stack, under path `/idp/apps/` with the permissions boundary `idp-apps-boundary`. Trust `sub` (observed with a real token):
+  `repo:<org>@<org-id>/<repo>@<repo-id>:environment:<env>:job_workflow_ref:<org>/idp/.github/workflows/node-deploy.yml@refs/tags/modules-v*`
+  The platform sets the repo-level OIDC template (`use_default=false`, keys `repo`, `context`, `job_workflow_ref`) on every repo it creates; org templates are not inherited.
+- **Server placement (D2):** no Elastic IPs. Every new server, including the first app's, offers **Private + ALB** (default: private subnet behind one shared ALB in the public subnets) or **Public IP**. Servers are tagged `idp:role=node-host` and `idp:server=<name>`; operator and CI roles may target only `idp:role=node-host` (D22).
+- **Network (D21):** VPC (`VPC_CIDR`, `AZ_COUNT` 2–3), public and private subnets, S3 gateway endpoint, NAT via `NAT_MODE` = `instance` (default; Amazon Linux 2023 + iptables), `gateway` or `none`.
+- **Logging:** pino JSON → stdout → Alloy → Loki, with redaction and correlation IDs. **Metrics:** OpenTelemetry → Telegraf → InfluxDB 3 Core (about 72 h of queries); long-range history comes from Postgres.
+- **Release tags:** `platform-v*`, `modules-v*` (pipeline modules + reusable deploy workflow), `terraform-v*`.
+
+## Repository layout
+
+All folders below exist with placeholder READMEs only (M0.1); the milestone that fills each is in its README.
+
+```
+apps/                web, api, worker, tf-runner                          (M1.3–M1.6, Phase 3)
+packages/
+  tooling/           shared tsconfig, ESLint, dependency-cruiser rules   (M1.1)
+  config/            Zod env loading, readEnvFile                        (M1.1)
+  logger/            pino + redaction + AsyncLocalStorage context        (M1.1)
+  db/                Prisma 7 schema, migrations, client, DB tests       (M1.2)
+  contracts domain events telemetry orchestrator pipeline-catalog
+  pipeline-engine renderers queue providers/{github,aws,terraform,node-pm2,nginx}
+pipeline-modules/    <id>/{action.yml, module.yaml}, schema/             (M1.8)
+terraform/           root *.tf (one `terraform apply`), modules/, per-server/   (M0.3+)
+deploy/compose/      compose.yaml                                        (M1.1)
+observability/       grafana, influxdb, telegraf, loki, alloy            (M1.7)
+scripts/             setup-mac, verify-*, init-secrets, tf.sh, ssm-run   (M0.2+)
+docs/ARCHITECTURE.md                                                     ✅ v0.4
+.github/workflows/   ci-platform.yml                                     (M1.1)
+```
+
+### Package layering (enforced by `pnpm deps:check`)
+
+```
+apps/*            → any package          (apps/web → contracts only)
+orchestrator      → domain, events, logger, telemetry
+providers/*       → domain, config, logger, telemetry, renderers   (never another provider)
+pipeline-engine   → domain, pipeline-catalog
+pipeline-catalog  → domain, config, logger
+renderers         → domain
+db, queue, events → config, logger
+telemetry         → config
+domain            → contracts
+contracts, config, logger, tooling → nothing
+```
+
+`contracts`, `domain`, `renderers` and `pipeline-engine` are **pure** (no Node built-ins). Import other packages only through their `index.ts`. Changing a layer means editing `ALLOW` in `packages/tooling/dependency-cruiser.cjs`.
+
+## Tooling and versions (pinned on purpose)
+
+- Node ≥ 22.13 (install Node 24 LTS via fnm on the Mac; CI uses 24). **pnpm 12.22.0** (`packageManager`), Turborepo 2.11.
+- **TypeScript 6.0.3.** TypeScript 7 exists, but typescript-eslint supports only < 6.1. Don't upgrade until it does.
+- ESLint 10 (flat config, type-aware), Prettier 3, Vitest 5, dependency-cruiser 18.
+- **Prisma 7.10.1** (stable). npm's `latest` tag points at an 8.0 RC; don't use it. Prisma 7 specifics: `prisma.config.ts`, generator `prisma-client` with `output = ../src/generated/prisma` (git-ignored), `@prisma/adapter-pg` driver adapter, datasource URL in the config (not in the schema).
+- Postgres **18** (`postgres:18-alpine`); IDs are `uuidv7()`.
+- Terraform ≥ 1.10 (S3 native locking), AWS provider via `.env`.
+
+### Code conventions
+
+- ESM everywhere. Internal packages export **TypeScript source** (`"exports": { ".": "./src/index.ts" }`); Node runs `.ts` directly through type stripping, so there is no build step.
+- Relative imports use the **`.ts` extension**. `erasableSyntaxOnly` is on: no `enum`, no parameter properties, no namespaces.
+- Strict TS with `noUncheckedIndexedAccess`; `consistent-type-imports`; no `console` (use `@idp/logger`).
+- A package's `tsconfig.json` is just `{ "extends": "@idp/tooling/tsconfig/node.json", "include": ["src"] }`.
+- Each package's runtime code may import only dependencies declared in **its own** `package.json`.
+- Config sections are Zod schemas combined with `loadConfig({ app: appEnv, db: databaseEnv })`. Errors list every problem and never print values. Empty `.env` values count as unset.
+- When a process reads `.env`, it reads **only the keys it needs** (`readEnvFile(path, isDatabaseKey)`), so AWS keys never reach Prisma or the apps.
+- pnpm blocks dependency install scripts; allowed ones are listed under `allowBuilds` in `pnpm-workspace.yaml` (currently Prisma only).
+- Turborepo strict env mode: tasks needing env vars must declare them (`passThroughEnv`).
+- Markdown, `terraform/` and `docs/` are excluded from Prettier.
+
+### Database rules (`packages/db`)
+
+- Schemas: `identity` (users), `inventory` (aws_accounts, servers, catalog_options), `apps` (applications, repositories, environments, spec_revisions), `audit` (events), `events` (outbox).
+- Foreign keys **only inside a module**; cross-module references are plain ID columns.
+- The DB enforces: unique `(server_id, port)`, `(server_id, deploy_path)`, `(domain)`; append-only `audit.events` (trigger rejects UPDATE/DELETE/TRUNCATE); CHECKs on app name, port 1024–65535, memory > 0, deploy path `^/var/www/idp/[a-z0-9-]{3,40}$`, and 12-digit account IDs.
+- The first migration (`20261122000000_init`) was **hand-written to mirror Prisma's output**. New migrations: edit `schema.prisma`, then `pnpm db:migrate:dev --name <change>`. Triggers and CHECKs go in migration SQL (Prisma's diff ignores them).
+
+## Commands (repo root, macOS Terminal)
+
+```bash
+# one-time setup
+cp .env.example .env && nano .env
+bash scripts/setup-mac.sh            # Homebrew tools; writes the AWS CLI profile from the keys
+bash scripts/verify-prereqs.sh       # fails on root-user keys
+bash scripts/init-secrets.sh         # fills empty secrets in .env (never overwrites, never prints)
+
+# platform code
+pnpm install
+pnpm check                           # format, lint, typecheck, unit tests, dependency rules (= CI)
+pnpm db:up | db:psql | db:down       # local Postgres (127.0.0.1 only)
+pnpm db:migrate | db:status | db:check   # db:check exits 2 if the DB differs from schema.prisma
+pnpm test:db                         # integration tests in a throwaway database
+pnpm generate                        # Prisma client (runs automatically before lint/typecheck/test)
+
+# AWS shared infrastructure: one root, no folders to enter
+cd terraform && terraform init && terraform plan && terraform apply
+
+# per-server stacks (the platform's tf-runner does this later)
+bash scripts/tf.sh plan  -s ec2-node-host -i web-1 -- -var-file=examples/private-t3-micro.tfvars.json
+bash scripts/tf.sh apply -s ec2-node-host -i web-1
+
+# run an IDP SSM Document on a server (operator role, by idp:server tag)
+bash scripts/ssm-run.sh ...
+bash scripts/verify-platform.sh      # read-only checks of IAM, buckets, guardrails
+```
+
+## Terraform notes
+
+- `terraform/config.tf` parses `../.env` into locals (it handles CRLF, quotes, inline comments and `export`), and `terraform_data.config_check` preconditions validate it. There's no tfvars file for the root.
+- With `keys` auth the provider reads the access key from `.env`. `allowed_account_ids = [AWS_ACCOUNT_ID]` protects against touching the wrong account.
+- Root state is **local** (`terraform/terraform.tfstate`, git-ignored) because the root creates the state bucket. Per-server stacks use S3 state `stacks/<stack>/<name>.tfstate` with `use_lockfile = true`.
+- Root modules: `state_backend`, `artifacts`, `node_host`, `platform_iam`, `github_oidc`, `ssm_documents` (built from `scripts/*.sh` via `jsonencode`), `network`, `nat_instance` / `nat_gateway` (via `count` on `NAT_MODE`).
+- **Never use module-level `depends_on`**: it defers data sources and can force replacements. Use resource-level `depends_on` through a `terraform_data` carrier (see `nat-instance`).
+- On Free Plan accounts only Free Tier–eligible instance types work (t3.micro, t3.small, t4g.micro, t4g.small, c7i-flex.large, m7i-flex.large, ...). NAT instance default: `t4g.micro`.
+- `RunInstances` → "account is currently blocked" means **AWS account verification**, not a code problem: open an Account and billing support case (free).
+
+## Status (reset 2026-12-12: rebuilding from scratch on macOS; check `git log` for anything newer)
+
+The sections above describe the **target** design; no platform code exists yet. The full ordered plan is in `PROJECT_STEPS.md`. `docs/ARCHITECTURE.md` was rewritten as v0.4 in M0.1 (the old v0.3 is lost).
+
+| Milestone | Status |
+|---|---|
+| A1 New AWS account (verification, MFA, budget, IAM user) | ⏳ user, manual |
+| A2 GitHub org + empty platform repo | ⏳ user, manual |
+| M0.1 Architecture doc + repo scaffold | ✅ delivered 2026-12-12 (uncommitted); **user to review** ARCHITECTURE.md (Reconstructed D-numbers) and confirm |
+| M0.2 Mac toolchain (`setup-mac.sh`, `verify-prereqs.sh`, `init-secrets.sh`) | next (Mac currently has only git and jq) |
+| M1.1 Monorepo foundation · M1.2 DB schema | planned |
+| M0.3 Shared AWS infra · M0.4a–c servers, ALB, OIDC deploy | planned (needs A1; M0.4b needs **D23**) |
+| M1.3–M1.8 API, web, OAuth, worker, observability, pipeline engine | planned |
+| Phases 2–8 | planned, see `PROJECT_STEPS.md` |
+
+### Open decisions
+
+- **D23** (before M0.4b): how apps are addressed through the ALB without a domain (path-based on the ALB DNS name vs buying a domain), and allowed ingress CIDRs (the user's IP vs anyone).
+- Licence for the public repo (MIT suggested, not chosen).
+- Optional: move the root Terraform state into S3 later.
+
+### Next steps, in order
+
+1. User: start A1 (AWS account; verification takes time, so start early) and A2 (GitHub).
+2. Confirm M0.1, commit, and push to the platform repo once A2 exists.
+3. M0.2 Mac toolchain, then M1.1 and M1.2 while AWS verification runs.
+4. M0.3 once the AWS account is verified.
+
+## Known gotchas
+
+- macOS on arm64: prefer arm64 images/binaries; the NAT instance default `t4g.micro` is also arm64 (unrelated to the Mac). macOS ships BSD `sed`/`date`, so scripts must work with both BSD and GNU or use portable forms.
+- Shell variables override `.env` values: an exported `AWS_ACCESS_KEY_ID` in the shell wins over the one in `.env`.
+- Keep `.gitignore` exceptions in mind: `terraform/.gitignore` ignores `*.tfvars.json` except `per-server/*/examples/*.tfvars.json`.
+- Turborepo prints a telemetry notice; opt out with `pnpm exec turbo telemetry disable` if wanted.

@@ -1,0 +1,33 @@
+# Secrets and local config: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies and generated code
+node_modules/
+**/src/generated/
+.turbo/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Terraform (see also terraform/.gitignore)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# Logs and local scratch
+*.log
+tmp/
