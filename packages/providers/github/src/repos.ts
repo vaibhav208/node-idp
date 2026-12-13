@@ -28,6 +28,7 @@ const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,99}$/;
 
 const repoResponse = z.object({
   id: z.number().int().positive(),
+  owner: z.object({ id: z.number().int().positive() }),
   name: z.string(),
   full_name: z.string(),
   default_branch: z.string(),
@@ -107,6 +108,7 @@ export function createGitHubRepositories(options: GitHubRepositoriesOptions): Re
       );
       return {
         id: created.id,
+        ownerId: created.owner.id,
         name: created.name,
         fullName: created.full_name,
         defaultBranch: created.default_branch,

@@ -1,13 +1,17 @@
 // Entry point: node src/main.ts (Node strips the types; no build step).
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   apiEnv,
   appEnv,
   ConfigError,
   databaseEnv,
+  githubAppEnv,
   githubOAuthEnv,
   isApiKey,
   isAppKey,
+  isGitHubAppKey,
   isDatabaseKey,
   isGitHubOAuthKey,
   isSessionKey,
@@ -19,10 +23,15 @@ import {
 } from '@idp/config';
 import { createPrismaClient, databaseUrl } from '@idp/db';
 import { createLogger, logFilePath } from '@idp/logger';
-import { createGitHubOAuth } from '@idp/provider-github';
+import {
+  createGitHubAppAuth,
+  createGitHubOAuth,
+  createGitHubRepositories,
+} from '@idp/provider-github';
 import { startTelemetry } from '@idp/telemetry';
 import packageJson from '../package.json' with { type: 'json' };
 import { buildApp } from './app.ts';
+import { createPrismaAppStore } from './apps/prisma-store.ts';
 import { createPrismaAuthStore } from './auth/prisma-store.ts';
 
 const ENV_FILE = new URL('../../../.env', import.meta.url);
@@ -38,6 +47,7 @@ const needed = (key: string): boolean =>
   isDatabaseKey(key) ||
   isGitHubOAuthKey(key) ||
   isSessionKey(key) ||
+  isGitHubAppKey(key) ||
   isTelemetryKey(key);
 
 function readConfig() {
@@ -51,6 +61,7 @@ function readConfig() {
       oauth: githubOAuthEnv,
       session: sessionEnv,
       telemetry: telemetryEnv,
+      ghApp: githubAppEnv,
     },
     { ...readEnvFile(ENV_FILE, needed), ...fromShell },
   );
@@ -77,11 +88,43 @@ async function main(): Promise<void> {
     endpoint: config.telemetry.OTEL_EXPORTER_OTLP_ENDPOINT,
     exportIntervalMs: config.telemetry.OTEL_METRIC_EXPORT_INTERVAL_MS,
   });
+  // App creation is on only when the GitHub App is configured (all three keys).
+  const gh = config.ghApp;
+  const ghKeys = [gh.GITHUB_APP_ID, gh.GITHUB_APP_INSTALLATION_ID, gh.GITHUB_APP_PRIVATE_KEY_FILE];
+  if (ghKeys.some((value) => value !== undefined) && ghKeys.some((value) => value === undefined)) {
+    logger.fatal(
+      'GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID and GITHUB_APP_PRIVATE_KEY_FILE go together',
+    );
+    process.exit(1);
+  }
   const prisma = createPrismaClient(databaseUrl(config.db));
+  const [appId, installationId, keyFile] = ghKeys;
+  let apps;
+  if (appId !== undefined && installationId !== undefined && keyFile !== undefined) {
+    let privateKey: string;
+    try {
+      privateKey = readFileSync(resolve(REPO_ROOT, keyFile), 'utf8');
+    } catch {
+      logger.fatal('cannot read the file named by GITHUB_APP_PRIVATE_KEY_FILE');
+      process.exit(1);
+    }
+    apps = {
+      host: createGitHubRepositories({
+        org: config.oauth.GITHUB_ORG,
+        auth: createGitHubAppAuth({ appId, installationId, privateKey }),
+      }),
+      store: createPrismaAppStore(prisma),
+      org: config.oauth.GITHUB_ORG,
+      maxZipBytes: gh.MAX_UPLOAD_MB * 1024 * 1024,
+    };
+  } else {
+    logger.warn('GitHub App not configured: creating apps from uploads is disabled');
+  }
   const app = buildApp({
     logger,
     version: packageJson.version,
     meter: telemetry.meter,
+    ...(apps ? { apps } : {}),
     checkDatabase: async () => {
       await prisma.$queryRaw`SELECT 1`;
     },

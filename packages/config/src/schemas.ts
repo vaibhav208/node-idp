@@ -57,11 +57,30 @@ export const telemetryEnv = z.object({
   OTEL_METRIC_EXPORT_INTERVAL_MS: z.coerce.number().int().min(1000).max(300_000).default(10_000),
 });
 
+/**
+ * GitHub App that creates and pushes app repos. All three keys or none: without them the API runs without
+ * app creation. The private key stays in a file (never in .env); relative paths are from the repo root.
+ */
+export const githubAppEnv = z.object({
+  GITHUB_APP_ID: z
+    .string()
+    .regex(/^\d{1,12}$/)
+    .optional(),
+  GITHUB_APP_INSTALLATION_ID: z
+    .string()
+    .regex(/^\d{1,12}$/)
+    .optional(),
+  GITHUB_APP_PRIVATE_KEY_FILE: z.string().min(1).optional(),
+  /** Largest app ZIP accepted by the API. */
+  MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(200).default(50),
+});
+
 export type AppEnv = z.output<typeof appEnv>;
 export type DatabaseEnv = z.output<typeof databaseEnv>;
 export type ApiEnv = z.output<typeof apiEnv>;
 export type GitHubOAuthEnv = z.output<typeof githubOAuthEnv>;
 export type SessionEnv = z.output<typeof sessionEnv>;
+export type GitHubAppEnv = z.output<typeof githubAppEnv>;
 export type WorkerEnv = z.output<typeof workerEnv>;
 export type TelemetryEnv = z.output<typeof telemetryEnv>;
 
@@ -73,3 +92,4 @@ export const isGitHubOAuthKey = (key: string): boolean => key in githubOAuthEnv.
 export const isSessionKey = (key: string): boolean => key in sessionEnv.shape;
 export const isWorkerKey = (key: string): boolean => key in workerEnv.shape;
 export const isTelemetryKey = (key: string): boolean => key in telemetryEnv.shape;
+export const isGitHubAppKey = (key: string): boolean => key in githubAppEnv.shape;

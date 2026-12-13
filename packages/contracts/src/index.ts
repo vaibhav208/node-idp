@@ -18,6 +18,8 @@ export type {
   User,
   UserListResponse,
 } from './auth.ts';
+export { appName, createAppQuery, createAppResponse } from './apps.ts';
+export type { CreateAppResponse } from './apps.ts';
 export { ERROR_CODES, errorCode, errorResponse, validationIssue } from './errors.ts';
 export type { ErrorCode, ErrorResponse, ValidationIssue } from './errors.ts';
 export { checkStatus, healthResponse, readinessResponse } from './health.ts';

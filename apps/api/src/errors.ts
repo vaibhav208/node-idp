@@ -1,4 +1,5 @@
 import type { ErrorCode, ErrorResponse } from '@idp/contracts';
+import { RepositoryHostError } from '@idp/domain';
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
 import { RequestValidationError } from './zod.ts';
 
@@ -54,6 +55,12 @@ export function errorHandler(
 
   if (error instanceof HttpError) {
     return reply.code(error.statusCode).send(body(request, error.code, error.message));
+  }
+
+  if (error instanceof RepositoryHostError) {
+    // The reason is logged; the client gets a fixed message (no GitHub details).
+    request.log.error({ reason: error.reason, err: error }, 'repository host failed');
+    return reply.code(502).send(body(request, 'UPSTREAM', 'GitHub could not complete the request'));
   }
 
   const status =

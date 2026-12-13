@@ -35,3 +35,6 @@ tmp/
 # Observability: tokens and local scratch
 observability/.secrets/
 .logs/
+
+# Private keys for the GitHub App (see docs/GITHUB_APP.md)
+.secrets/

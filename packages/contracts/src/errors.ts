@@ -13,6 +13,7 @@ export const ERROR_CODES = [
   'CONFLICT',
   'RATE_LIMITED',
   'NOT_READY',
+  'UPSTREAM',
   'INTERNAL',
 ] as const;
 export const errorCode = z.enum(ERROR_CODES);

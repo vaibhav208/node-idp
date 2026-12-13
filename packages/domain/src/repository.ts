@@ -26,6 +26,8 @@ export interface CreateRepositoryRequest {
 export interface RepositoryInfo {
   /** Immutable numeric ID (used in the OIDC trust policy). */
   readonly id: number;
+  /** Immutable numeric ID of the owning org (also in the OIDC trust policy). */
+  readonly ownerId: number;
   readonly name: string;
   readonly fullName: string;
   readonly defaultBranch: string;

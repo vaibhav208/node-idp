@@ -65,6 +65,7 @@ describe('createRepository', () => {
       status: 201,
       json: {
         id: 42,
+        owner: { id: 7 },
         name: 'hello',
         full_name: 'node-idp-apps/hello',
         default_branch: 'main',
@@ -74,6 +75,7 @@ describe('createRepository', () => {
     const info = await host.createRepository({ name: 'hello', description: 'd' });
     expect(info).toEqual({
       id: 42,
+      ownerId: 7,
       name: 'hello',
       fullName: 'node-idp-apps/hello',
       defaultBranch: 'main',

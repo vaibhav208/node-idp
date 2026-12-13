@@ -1,0 +1,19 @@
+export interface NewApp {
+  readonly actorId: string;
+  readonly name: string;
+  readonly correlationId: string;
+  readonly repository: {
+    readonly id: number;
+    readonly owner: string;
+    readonly ownerId: number;
+    readonly name: string;
+    readonly defaultBranch: string;
+  };
+}
+
+/** Persistence for applications and their repositories. */
+export interface AppStore {
+  exists(name: string): Promise<boolean>;
+  /** One transaction: application, repository and the `app.created` audit event. 'exists' if the name was taken meanwhile. */
+  create(app: NewApp): Promise<{ id: string } | 'exists'>;
+}

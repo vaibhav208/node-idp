@@ -6,6 +6,8 @@ import { withLogContext } from '@idp/logger';
 import type { Logger } from '@idp/logger';
 import type { Meter } from '@idp/telemetry';
 import Fastify, { LogController } from 'fastify';
+import { createAppRoutes } from './apps/routes.ts';
+import type { AppRoutesOptions } from './apps/routes.ts';
 import { createAuth } from './auth/routes.ts';
 import type { AuthOptions } from './auth/routes.ts';
 import { errorHandler, notFoundHandler } from './errors.ts';
@@ -23,6 +25,8 @@ export interface AppOptions {
   readonly auth: AuthOptions;
   /** OpenTelemetry meter; request metrics are recorded when set. */
   readonly meter?: Meter;
+  /** Creating apps from ZIP uploads. */
+  readonly apps?: Omit<AppRoutesOptions, 'requireDeveloper'>;
 }
 
 /** Incoming X-Request-Id values are reused only if they look like an ID (no log injection). */
@@ -98,6 +102,11 @@ export function buildApp(options: AppOptions) {
   app.addHook('onRequest', auth.sameOriginOnly);
   void app.register(fastifyCookie, { secret: auth.cookieSecret });
   void app.register(auth.plugin);
+  if (options.apps) {
+    void app.register(
+      createAppRoutes({ ...options.apps, requireDeveloper: auth.requireRole('developer') }),
+    );
+  }
 
   app.get('/healthz', { schema: { response: { 200: healthResponse } } }, () => ({
     status: 'ok' as const,
