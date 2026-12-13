@@ -33,10 +33,13 @@ bash scripts/verify-prereqs.sh  # checks tools, .env and AWS access (refuses roo
 pnpm install && pnpm check      # format, lint, typecheck, unit tests, dependency rules
 pnpm db:up && pnpm db:migrate   # local Postgres 18 on 127.0.0.1, then the schema
 
-# Shared AWS infrastructure (VPC, NAT, ALB, IAM, buckets, SSM documents): one Terraform root
-cd terraform && terraform init && terraform apply && cd ..
+# Option A: host it on AWS with ONE command (builds the infra, the host, the platform and monitoring)
+bash scripts/idp-up.sh         # then: bash scripts/idp-open.sh -> http://127.0.0.1:5173 through an SSM tunnel
+bash scripts/idp-down.sh       # removes everything again (asks for the account ID once)
 
-# Run the platform (two terminals), then open http://127.0.0.1:5173 and sign in with GitHub
+# Option B: run it on your machine
+cd terraform && terraform init && terraform apply && cd ..   # shared infra only (set PLATFORM_HOST_ENABLED=false)
+# Run the platform (three terminals), then open http://127.0.0.1:5173 and sign in with GitHub
 pnpm start:api                  # API on 127.0.0.1:3000
 pnpm dev:web                    # UI on 127.0.0.1:5173 (/api is proxied)
 pnpm start:worker               # outbox relay and audit handlers

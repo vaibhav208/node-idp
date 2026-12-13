@@ -34,8 +34,11 @@ keys=$(idp_aws s3api list-objects-v2 --bucket "$bucket" --prefix stacks/ \
   --query 'Contents[?ends_with(Key, `.tfstate`)].Key' --output text 2>/dev/null | tr '\t' '\n' | sed '/^$/d;/^None$/d' || true)
 
 step "Stacks that will be destroyed first"
-if [ -n "$keys" ]; then printf '      %s\n' "$keys"; else info "none"; fi
-[ -z "$plan" ] || { bash "$IDP_ROOT/scripts/teardown.sh" --plan; exit $?; }
+if [ -n "$keys" ]; then while IFS= read -r k; do printf '      %s\n' "$k"; done <<<"$keys"; else info "none"; fi
+if [ -n "$plan" ]; then
+  info "then the shared infrastructure and the platform host (terraform destroy), and the leftovers check"
+  exit 0
+fi
 
 step "This deletes EVERYTHING the IDP created in account $account: servers, apps' AWS side, the platform host and its data, the network, buckets, IAM."
 printf '\n  Type the account ID to continue: '
