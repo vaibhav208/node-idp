@@ -2,6 +2,7 @@
 // schemas in @idp/contracts, so a contract change shows up as a type error
 // here and a mismatch at runtime becomes a clear ApiError, never bad data.
 import {
+  runtimeConfigResponse,
   appConfigResponse,
   appListResponse,
   applyRunResponse,
@@ -19,6 +20,8 @@ import {
   userListResponse,
 } from '@idp/contracts';
 import type {
+  PutRuntimeConfigRequest,
+  RuntimeConfigResponse,
   AppConfigResponse,
   AppSummary,
   PutAppConfigRequest,
@@ -323,4 +326,37 @@ export async function getDeletion(app: string, signal?: AbortSignal): Promise<Ap
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
   }
+}
+
+const runtimePath = (app: string, env: string) =>
+  `/apps/${encodeURIComponent(app)}/environments/${encodeURIComponent(env)}/runtime-config`;
+
+/** GET: the settings the running app receives (secrets by name only). */
+export function getRuntimeConfig(
+  app: string,
+  env: string,
+  signal?: AbortSignal,
+): Promise<RuntimeConfigResponse> {
+  return request(runtimePath(app, env), { parser: runtimeConfigResponse, signal });
+}
+
+/** PUT: add or update runtime settings; they reach the server on the next deploy. */
+export function putRuntimeConfig(
+  app: string,
+  env: string,
+  input: PutRuntimeConfigRequest,
+): Promise<RuntimeConfigResponse> {
+  return request(runtimePath(app, env), {
+    method: 'PUT',
+    body: input,
+    parser: runtimeConfigResponse,
+  });
+}
+
+/** DELETE one runtime setting. */
+export function deleteRuntimeConfig(app: string, env: string, key: string): Promise<void> {
+  return request(`${runtimePath(app, env)}/${encodeURIComponent(key)}`, {
+    method: 'DELETE',
+    okStatuses: [204],
+  });
 }

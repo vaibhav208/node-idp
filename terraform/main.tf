@@ -95,6 +95,8 @@ module "node_host" {
 
   name          = local.prefix
   artifacts_arn = module.artifacts.arn
+  # Path in Parameter Store for apps' runtime settings: /<prefix>/apps/<app>/<env>/<NAME>
+  parameter_arn = "arn:aws:ssm:${local.region}:${local.account_id}:parameter/${local.prefix}/apps"
 }
 
 module "platform_iam" {
@@ -136,7 +138,7 @@ module "ssm_documents" {
     }
     "${local.document_prefix}-DeployRelease" = {
       description     = "IDP: deploy s3://<artifacts>/<app>/<env>/<sha>.tgz to releases/<sha>, switch current, reload PM2, route /<app>/ in Nginx; rolls back if unhealthy"
-      script          = replace(file("${path.root}/../scripts/ssm/deploy-release.sh"), "__ARTIFACTS_BUCKET__", module.artifacts.name)
+      script          = replace(replace(file("${path.root}/../scripts/ssm/deploy-release.sh"), "__ARTIFACTS_BUCKET__", module.artifacts.name), "__PARAM_PREFIX__", "/${local.prefix}/apps")
       timeout_seconds = 600
       parameters = {
         AppName  = { type = "String", description = "App name and URL path segment", allowedPattern = "^[a-z][a-z0-9-]{1,18}[a-z0-9]$" }

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.ts';
 import type { App } from '../app.ts';
 import { createFakeProvider, createMemoryStore } from '../testing/fakes.ts';
+import type { RuntimeEnv } from '../deletion/adapters.ts';
 import type { ConfigStore } from './store.ts';
 
 const PUBLIC_URL = 'http://127.0.0.1:5173';
@@ -55,6 +56,27 @@ function setup() {
       return Promise.resolve();
     },
   };
+  const runtimeItems = new Map<string, { secret: boolean; value: string }>();
+  const runtime: RuntimeEnv = {
+    list: () =>
+      Promise.resolve(
+        [...runtimeItems].map(([name, i]) => ({
+          name,
+          secret: i.secret,
+          value: i.secret ? null : i.value,
+        })),
+      ),
+    put: (_a, _e, v, sec) => {
+      for (const [k, val] of Object.entries(v)) runtimeItems.set(k, { secret: false, value: val });
+      for (const [k, val] of Object.entries(sec)) runtimeItems.set(k, { secret: true, value: val });
+      return Promise.resolve();
+    },
+    remove: (_a, _e, n) => {
+      runtimeItems.delete(n);
+      return Promise.resolve();
+    },
+    removeApp: () => Promise.resolve(),
+  };
   const fake = createFakeProvider();
   app = buildApp({
     logger: createLogger({ name: 'api', level: 'silent' }),
@@ -69,9 +91,9 @@ function setup() {
       callbackUrl: `${PUBLIC_URL}/api/auth/github/callback`,
       org: 'node-idp-apps',
     },
-    config: { host, store },
+    config: { host, store, runtime },
   });
-  return { app, fake, variables, secrets, events };
+  return { app, fake, variables, secrets, events, runtimeItems };
 }
 
 async function signIn(ctx: ReturnType<typeof setup>, orgRole: 'admin' | 'member') {
@@ -188,6 +210,67 @@ describe('app config routes', () => {
       method: 'GET',
       url: '/apps/nope-app/config',
       headers: { cookie },
+    });
+    expect(missing.statusCode).toBe(404);
+  });
+
+  it('runtime settings: developers write, secrets never come back, audit has names only', async () => {
+    const ctx = setup();
+    const cookie = await signIn(ctx, 'admin');
+    const url = '/apps/hello/environments/dev/runtime-config';
+    const res = await ctx.app.inject({
+      method: 'PUT',
+      url,
+      headers: { cookie, ...ORIGIN },
+      payload: { variables: { LOG_LEVEL: 'debug' }, secrets: { DB_PASSWORD: 'rt-secret-1' } },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({
+      items: [
+        { name: 'LOG_LEVEL', secret: false, value: 'debug' },
+        { name: 'DB_PASSWORD', secret: true, value: null },
+      ],
+    });
+    expect(res.body).not.toContain('rt-secret-1');
+    expect(JSON.stringify(ctx.events)).not.toContain('rt-secret-1');
+    expect(ctx.events[0]).toMatchObject({ data: { scope: 'runtime:dev' } });
+    const del = await ctx.app.inject({
+      method: 'DELETE',
+      url: `${url}/LOG_LEVEL`,
+      headers: { cookie, ...ORIGIN },
+    });
+    expect(del.statusCode).toBe(204);
+    expect(ctx.runtimeItems.has('LOG_LEVEL')).toBe(false);
+  });
+
+  it('runtime settings: refuse names the platform owns, viewers cannot write, unknown app is 404', async () => {
+    const ctx = setup();
+    const admin = await signIn(ctx, 'admin');
+    const url = '/apps/hello/environments/dev/runtime-config';
+    for (const name of ['PORT', 'NODE_ENV', 'PM2_HOME', 'LD_PRELOAD']) {
+      const bad = await ctx.app.inject({
+        method: 'PUT',
+        url,
+        headers: { cookie: admin, ...ORIGIN },
+        payload: { variables: { [name]: 'x' }, secrets: {} },
+      });
+      expect(bad.statusCode).toBe(400);
+    }
+    expect(ctx.runtimeItems.size).toBe(0);
+    const viewer = await signIn(ctx, 'member');
+    const denied = await ctx.app.inject({
+      method: 'PUT',
+      url,
+      headers: { cookie: viewer, ...ORIGIN },
+      payload: { variables: { A: 'b' }, secrets: {} },
+    });
+    expect(denied.statusCode).toBe(403);
+    const read = await ctx.app.inject({ method: 'GET', url, headers: { cookie: viewer } });
+    expect(read.statusCode).toBe(200);
+    const missing = await ctx.app.inject({
+      method: 'GET',
+      url: '/apps/nope/environments/dev/runtime-config',
+      headers: { cookie: admin },
     });
     expect(missing.statusCode).toBe(404);
   });

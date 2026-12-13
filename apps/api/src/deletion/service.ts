@@ -23,6 +23,14 @@ export interface DeletionServiceOptions {
   readonly host: RepositoryHost;
   readonly remote: RemoteDocument;
   readonly writeBackup: BackupWriter;
+  /** Runtime settings in Parameter Store; optional so the service works without AWS. */
+  readonly runtime?: {
+    list(
+      app: string,
+      env: string,
+    ): Promise<readonly { name: string; secret: boolean; value: string | null }[]>;
+    removeApp(app: string): Promise<void>;
+  };
   readonly logger: Logger;
   /** How long backups are kept (the bucket's lifecycle enforces it; this is what we report). */
   readonly retentionDays: number;
@@ -81,6 +89,16 @@ export function createDeletionService(options: DeletionServiceOptions) {
         throw error;
       }),
     ]);
+    const runtimeSettings: Record<
+      string,
+      { name: string; secret: boolean; value: string | null }[]
+    > = {};
+    if (options.runtime) {
+      for (const e of target.environments) {
+        // Secret values are never read back, so only their names are kept.
+        runtimeSettings[e.name] = [...(await options.runtime.list(target.app.name, e.name))];
+      }
+    }
     const deletedAt = now();
     const expiresAt = new Date(
       deletedAt.getTime() + options.retentionDays * 86_400_000,
@@ -109,6 +127,7 @@ export function createDeletionService(options: DeletionServiceOptions) {
       })),
       variables,
       secretNames,
+      runtimeSettings,
     };
     const { location } = await options.writeBackup(
       target.app.name,
@@ -177,6 +196,7 @@ export function createDeletionService(options: DeletionServiceOptions) {
         },
       });
     }
+    await options.runtime?.removeApp(name);
     set(2, { status: 'done' });
 
     // 4. The repository (already gone = fine, so a retry can finish).

@@ -1,5 +1,9 @@
 import {
   appConfigItemParams,
+  putRuntimeConfigRequest,
+  runtimeConfigItemParams,
+  runtimeConfigParams,
+  runtimeConfigResponse,
   appConfigParams,
   appConfigResponse,
   putAppConfigRequest,
@@ -8,11 +12,14 @@ import type { RepositoryHost } from '@idp/domain';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import { HttpError } from '../errors.ts';
 import type { ZodTypeProvider } from '../zod.ts';
+import type { RuntimeEnv } from '../deletion/adapters.ts';
 import type { ConfigStore } from './store.ts';
 
 export interface ConfigRoutesOptions {
   readonly host: RepositoryHost;
   readonly store: ConfigStore;
+  /** Settings for the running app (Parameter Store); the routes exist only when set. */
+  readonly runtime?: RuntimeEnv;
   readonly requireDeveloper: preHandlerAsyncHookHandler;
   readonly requireViewer: preHandlerAsyncHookHandler;
 }
@@ -124,6 +131,77 @@ export function createConfigRoutes(options: ConfigRoutesOptions) {
         return reply.code(204).send();
       },
     );
+
+    const runtime = options.runtime;
+    if (runtime) {
+      const path = '/apps/:name/environments/:env/runtime-config';
+      api.get(
+        path,
+        {
+          schema: { params: runtimeConfigParams, response: { 200: runtimeConfigResponse } },
+          preHandler: options.requireViewer,
+        },
+        async (request) => {
+          await repo(request.params.name);
+          return { items: await runtime.list(request.params.name, request.params.env) };
+        },
+      );
+      api.put(
+        path,
+        {
+          schema: {
+            params: runtimeConfigParams,
+            body: putRuntimeConfigRequest,
+            response: { 200: runtimeConfigResponse },
+          },
+          preHandler: options.requireDeveloper,
+        },
+        async (request) => {
+          const user = request.user;
+          if (!user) throw new Error('route is missing a requireRole preHandler');
+          const { name, env } = request.params;
+          await repo(name);
+          const { variables, secrets } = request.body;
+          await runtime.put(name, env, variables, secrets);
+          await store.record({
+            action: 'app.config_changed',
+            app: name,
+            actorId: user.id,
+            correlationId: request.id,
+            data: {
+              variables: Object.keys(variables),
+              secrets: Object.keys(secrets),
+              removed: [],
+              scope: `runtime:${env}`,
+            },
+          });
+          request.log.info(
+            { app: name, env, variables: Object.keys(variables), secrets: Object.keys(secrets) },
+            'runtime config changed',
+          );
+          return { items: await runtime.list(name, env) };
+        },
+      );
+      api.delete(
+        `${path}/:key`,
+        { schema: { params: runtimeConfigItemParams }, preHandler: options.requireDeveloper },
+        async (request, reply) => {
+          const user = request.user;
+          if (!user) throw new Error('route is missing a requireRole preHandler');
+          const { name, env, key } = request.params;
+          await repo(name);
+          await runtime.remove(name, env, key);
+          await store.record({
+            action: 'app.config_changed',
+            app: name,
+            actorId: user.id,
+            correlationId: request.id,
+            data: { variables: [], secrets: [], removed: [key], scope: `runtime:${env}` },
+          });
+          return reply.code(204).send();
+        },
+      );
+    }
     done();
   };
 }

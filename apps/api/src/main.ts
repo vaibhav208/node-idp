@@ -41,6 +41,7 @@ import { createPrismaConfigStore } from './config/prisma-store.ts';
 import {
   createBackupWriter,
   createRemoteDocument,
+  createRuntimeEnv,
   createScriptRunner,
 } from './deletion/adapters.ts';
 import { createPrismaDeletionStore } from './deletion/prisma-store.ts';
@@ -205,6 +206,7 @@ async function main(): Promise<void> {
         host: apps.host,
         remote: createRemoteDocument(scripts),
         writeBackup: createBackupWriter(scripts),
+        runtime: createRuntimeEnv(scripts),
         logger,
         retentionDays: config.aws.BACKUP_RETENTION_DAYS,
       }),
@@ -217,7 +219,15 @@ async function main(): Promise<void> {
     ...(apps ? { apps } : {}),
     ...(deploy ? { deploy } : {}),
     ...(servers ? { servers } : {}),
-    ...(apps ? { config: { host: apps.host, store: createPrismaConfigStore(prisma) } } : {}),
+    ...(apps
+      ? {
+          config: {
+            host: apps.host,
+            store: createPrismaConfigStore(prisma),
+            ...(servers ? { runtime: createRuntimeEnv(createScriptRunner(REPO_ROOT)) } : {}),
+          },
+        }
+      : {}),
     ...(apply ? { apply } : {}),
     ...(deletion ? { deletion } : {}),
     checkDatabase: async () => {

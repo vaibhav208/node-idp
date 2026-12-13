@@ -7,7 +7,7 @@ import { buildApp } from '../app.ts';
 import type { App } from '../app.ts';
 import { configHostStubs } from '../testing/host.ts';
 import { createFakeProvider, createMemoryStore } from '../testing/fakes.ts';
-import { createBackupWriter, createRemoteDocument } from './adapters.ts';
+import { createBackupWriter, createRemoteDocument, createRuntimeEnv } from './adapters.ts';
 import { createDeletionService } from './service.ts';
 import type { DeletionStore, DeletionTarget } from './store.ts';
 
@@ -108,6 +108,17 @@ function setup(opts: Opts = {}) {
       return Promise.resolve({ location: `s3://b/${app}/20261213T000000Z/` });
     },
     logger: createLogger({ name: 'api', level: 'silent' }),
+    runtime: {
+      list: () =>
+        Promise.resolve([
+          { name: 'LOG_LEVEL', secret: false, value: 'debug' },
+          { name: 'API_KEY', secret: true, value: null },
+        ]),
+      removeApp: (app) => {
+        calls.push(`runtime-remove:${app}`);
+        return Promise.resolve();
+      },
+    },
     retentionDays: 10,
     now: () => new Date('2026-12-13T12:00:00Z'),
   });
@@ -130,6 +141,7 @@ describe('deletion service', () => {
       'remote:web-1:RemoveApp:hello',
       'destroy:app-route:hello',
       'destroy:app-deploy-access:hello-dev',
+      'runtime-remove:hello',
       'delete-repo',
       'db-remove',
     ]);
@@ -162,6 +174,15 @@ describe('deletion service', () => {
       environments: [{ name: 'dev', server: 'web-1', revisions: [{ revision: 1 }] }],
     });
     expect(Array.from(files?.get('code.tar.gz') ?? [])).toEqual([31, 139, 8]);
+    expect(config).toMatchObject({
+      runtimeSettings: {
+        dev: [
+          { name: 'LOG_LEVEL', secret: false, value: 'debug' },
+          { name: 'API_KEY', secret: true, value: null },
+        ],
+      },
+    });
+    expect(t.calls).toContain('runtime-remove:hello');
   });
 
   it('touches nothing if the backup fails', async () => {
@@ -240,6 +261,24 @@ describe('deletion service', () => {
 });
 
 describe('adapters', () => {
+  it('runtime settings: secret values go to stdin only, never into arguments', async () => {
+    const seen: { args: readonly string[]; input: string | undefined }[] = [];
+    const rt = createRuntimeEnv((_s, args, _t, input) => {
+      seen.push({ args, input });
+      return Promise.resolve('[{"name":"A","secret":true,"value":"leak"}]');
+    });
+    await rt.put('hello', 'dev', { LOG: 'x' }, { PW: 'top-secret' });
+    expect(seen[0]?.args.join(' ')).not.toContain('top-secret');
+    expect(JSON.parse(seen[0]?.input ?? '{}')).toEqual({
+      LOG: { value: 'x', secret: false },
+      PW: { value: 'top-secret', secret: true },
+    });
+    expect(await rt.list('hello', 'dev')).toEqual([{ name: 'A', secret: true, value: null }]);
+    await expect(rt.put('hello; ls', 'dev', {}, {})).rejects.toThrow('invalid app');
+    await expect(rt.put('hello', 'dev', { 'a b': 'x' }, {})).rejects.toThrow('invalid setting');
+    await expect(rt.remove('hello', 'dev', 'x; ls')).rejects.toThrow('invalid setting');
+  });
+
   it('runs only known documents, on valid server and app names, with fixed arguments', async () => {
     const seen: (readonly string[])[] = [];
     const remote = createRemoteDocument((_s, args) => {

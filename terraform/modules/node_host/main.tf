@@ -1,5 +1,5 @@
 # Instance role and profile for every node host: SSM agent access (no SSH,
-# no inbound ports) and read access to the artifacts bucket (D18).
+# no inbound ports) and read access to the artifacts bucket (D18) and to the apps' runtime settings in Parameter Store (D34).
 
 variable "name" {
   type = string
@@ -7,6 +7,11 @@ variable "name" {
 
 variable "artifacts_arn" {
   type = string
+}
+
+variable "parameter_arn" {
+  description = "ARN prefix of the Parameter Store path holding apps' runtime settings, e.g. arn:aws:ssm:<region>:<account>:parameter/idp/apps"
+  type        = string
 }
 
 data "aws_iam_policy_document" "ec2_assume" {
@@ -43,6 +48,22 @@ resource "aws_iam_role_policy" "artifacts_read" {
   name   = "artifacts-read"
   role   = aws_iam_role.this.id
   policy = data.aws_iam_policy_document.artifacts_read.json
+}
+
+# Runtime settings of the apps (Parameter Store, secrets encrypted with the default
+# AWS-managed key): read at deploy time by IDP-DeployRelease, never written from a server.
+data "aws_iam_policy_document" "runtime_config_read" {
+  statement {
+    sid       = "ReadAppRuntimeConfig"
+    actions   = ["ssm:GetParametersByPath", "ssm:GetParameters", "ssm:GetParameter"]
+    resources = [var.parameter_arn, "${var.parameter_arn}/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "runtime_config_read" {
+  name   = "runtime-config-read"
+  role   = aws_iam_role.this.id
+  policy = data.aws_iam_policy_document.runtime_config_read.json
 }
 
 resource "aws_iam_instance_profile" "this" {

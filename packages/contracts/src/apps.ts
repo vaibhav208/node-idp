@@ -65,3 +65,41 @@ export const appConfigItemParams = z.object({
   kind: configKind,
   key: configName,
 });
+
+/** Names the platform sets itself for the running app (or that would break it): never user settings. */
+const RUNTIME_RESERVED = new Set([
+  'PORT',
+  'NODE_ENV',
+  'APP_BASE_PATH',
+  'NODE_OPTIONS',
+  'NODE_PATH',
+  'PATH',
+  'HOME',
+  'USER',
+  'SHELL',
+  'PWD',
+  'PM2_HOME',
+]);
+export const runtimeConfigName = configName.refine(
+  (n) => !RUNTIME_RESERVED.has(n) && !n.startsWith('LD_') && !n.startsWith('PM2_'),
+  { error: 'This name is set by the platform or would break the app' },
+);
+
+/** What the running app gets as environment variables, per environment. Secret values are never returned. */
+export const runtimeConfigResponse = z.object({
+  items: z.array(z.object({ name: configName, secret: z.boolean(), value: z.string().nullable() })),
+});
+export type RuntimeConfigResponse = z.infer<typeof runtimeConfigResponse>;
+
+/** Add or update (both optional). Takes effect on the next deploy of that environment. */
+export const putRuntimeConfigRequest = z.object({
+  variables: z.record(runtimeConfigName, z.string().min(1).max(8192)).default({}),
+  secrets: z.record(runtimeConfigName, z.string().min(1).max(8192)).default({}),
+});
+export type PutRuntimeConfigRequest = z.input<typeof putRuntimeConfigRequest>;
+
+export const runtimeConfigParams = z.object({
+  name: appName,
+  env: z.string().regex(/^[a-z][a-z0-9-]{1,18}[a-z0-9]$/),
+});
+export const runtimeConfigItemParams = runtimeConfigParams.extend({ key: configName });

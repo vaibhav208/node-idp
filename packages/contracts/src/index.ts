@@ -30,12 +30,19 @@ export {
   createAppQuery,
   createAppResponse,
   putAppConfigRequest,
+  putRuntimeConfigRequest,
+  runtimeConfigItemParams,
+  runtimeConfigName,
+  runtimeConfigParams,
+  runtimeConfigResponse,
 } from './apps.ts';
 export type {
   AppConfigResponse,
   AppSummary,
   CreateAppResponse,
   PutAppConfigRequest,
+  PutRuntimeConfigRequest,
+  RuntimeConfigResponse,
 } from './apps.ts';
 export {
   environmentName,

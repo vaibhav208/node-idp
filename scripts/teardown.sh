@@ -80,6 +80,8 @@ leftovers() {
   if [ -n "$roles" ]; then
     while IFS= read -r r; do fail "IAM role still exists: $r"; n=$((n + 1)); done <<<"$roles"
   fi
+  left=$(idp_aws ssm get-parameters-by-path --path "/$prefix/apps/" --recursive --query 'length(Parameters)' --output text 2>/dev/null || echo 0)
+  if [ "${left:-0}" -gt 0 ] 2>/dev/null; then fail "$left app setting(s) still in Parameter Store under /$prefix/apps/"; n=$((n + 1)); fi
   [ "$stale" -gt 0 ] && info "$stale deleted EC2 resource(s) still listed by the tagging API (it lags); EC2 confirms they are gone"
   if [ "$n" -eq 0 ]; then
     ok "nothing left in account $account ($region)"
@@ -124,6 +126,20 @@ info "the SSM Documents and the budget. It cannot be undone (terraform apply rec
 printf '\n  Type the account ID to continue: '
 read -r answer
 [ "$answer" = "$account" ] || die "not confirmed; nothing was deleted"
+
+step "App runtime settings (Parameter Store /$prefix/apps/)"
+params=$(idp_aws ssm get-parameters-by-path --path "/$prefix/apps/" --recursive --query 'Parameters[].Name' --output text 2>/dev/null | tr '\t' '\n' | sed '/^$/d')
+if [ -n "$params" ]; then
+  batch=()
+  while IFS= read -r n; do
+    batch+=("$n")
+    if [ "${#batch[@]}" -eq 10 ]; then idp_aws ssm delete-parameters --names "${batch[@]}" >/dev/null; batch=(); fi
+  done <<<"$params"
+  if [ "${#batch[@]}" -gt 0 ]; then idp_aws ssm delete-parameters --names "${batch[@]}" >/dev/null; fi
+  ok "deleted $(printf '%s\n' "$params" | wc -l | tr -d ' ') setting(s)"
+else
+  ok "none"
+fi
 
 step "terraform destroy"
 terraform -chdir="$IDP_TF_DIR" destroy -auto-approve -input=false ${NO_COLOR:+-no-color} || die "terraform destroy failed; fix the error and run this script again"

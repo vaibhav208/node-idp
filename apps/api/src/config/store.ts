@@ -7,6 +7,6 @@ export interface ConfigStore {
     app: string;
     actorId: string;
     correlationId: string;
-    data: { variables: string[]; secrets: string[]; removed: string[] };
+    data: { variables: string[]; secrets: string[]; removed: string[]; scope?: string };
   }): Promise<void>;
 }

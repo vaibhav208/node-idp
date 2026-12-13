@@ -24,6 +24,7 @@ SHA='{{ Sha }}'
 PORT='{{ Port }}'
 MEM='{{ MemoryMb }}'
 BUCKET='__ARTIFACTS_BUCKET__'
+PARAM_PREFIX='__PARAM_PREFIX__'
 
 APP_USER=idp
 KEEP=5
@@ -72,6 +73,41 @@ fi
 # shared/: the app's .env (kept across releases, mode 600) and logs.
 [ -f "$BASE/shared/.env" ] || install -o "$APP_USER" -g "$APP_USER" -m 0600 /dev/null "$BASE/shared/.env"
 ln -sfn ../../shared/.env "$REL/.env"
+
+# Runtime settings set in the IDP (Parameter Store: $PARAM_PREFIX/<app>/<env>/<NAME>, secrets
+# encrypted) become the app's .env. If none are set, an .env you made by hand is left alone;
+# a file written by an earlier deploy is emptied when the last setting was removed.
+MANAGED_MARK='# managed by the IDP: change these in the IDP, not here'
+params=$(aws ssm get-parameters-by-path --path "$PARAM_PREFIX/$APP/$ENV/" --with-decryption \
+  --query 'Parameters[].[Name,Value]' --output json 2>/dev/null) || die "could not read the app's settings from Parameter Store"
+count=$(printf '%s' "$params" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.parse(d).length))')
+if [ "$count" -gt 0 ]; then
+  printf '%s' "$params" | node -e '
+    let d = "";
+    process.stdin.on("data", (c) => (d += c)).on("end", () => {
+      const out = [process.argv[1]];
+      for (const [name, value] of JSON.parse(d)) {
+        const key = name.split("/").pop();
+        if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(key)) continue;
+        // The Node env-file parser unescapes nothing inside quotes, so pick a quote character
+        // the value does not contain (single quotes first: they expand nothing either).
+        const q = ["\x27", "`", "\""].find((c) => !value.includes(c));
+        if (q === undefined) {
+          console.error("the value of " + key + " contains every kind of quote and cannot be stored");
+          process.exit(3);
+        }
+        out.push(key + "=" + q + value.replace(/\r\n/g, "\n") + q);
+      }
+      process.stdout.write(out.join("\n") + "\n");
+    });' "$MANAGED_MARK" >"$BASE/shared/.env.new" || { rm -f "$BASE/shared/.env.new"; die "could not write the app's settings (see above)"; }
+  chown "$APP_USER:$APP_USER" "$BASE/shared/.env.new"
+  chmod 0600 "$BASE/shared/.env.new"
+  mv -f "$BASE/shared/.env.new" "$BASE/shared/.env"
+  log "runtime settings: $count loaded into .env"
+elif [ "$(head -n 1 "$BASE/shared/.env")" = "$MANAGED_MARK" ]; then
+  : >"$BASE/shared/.env"
+  log "runtime settings: none left, .env emptied"
+fi
 
 MAIN=$(node -p "require('$REL/package.json').main || 'index.js'")
 [ -f "$REL/$MAIN" ] || die "entry point $MAIN (package.json main) not found in the artifact"
