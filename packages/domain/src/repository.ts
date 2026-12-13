@@ -5,7 +5,10 @@
 export interface RepositoryHost {
   /** Create a new public repo in the platform's org, with an initial commit so it can be pushed to. */
   createRepository(request: CreateRepositoryRequest): Promise<RepositoryInfo>;
-  /** Replace the branch content with `files` in one commit. */
+  /**
+   * Commit `files` to the branch in one commit: `replace` (default) makes them the whole content,
+   * `merge` adds or overwrites only these paths and keeps everything else.
+   */
   commitFiles(request: CommitFilesRequest): Promise<CommitInfo>;
   /**
    * Make deploy access depend on this repo's immutable IDs and the calling
@@ -38,6 +41,7 @@ export interface CommitFilesRequest {
   readonly repo: string;
   readonly branch: string;
   readonly message: string;
+  readonly mode?: 'replace' | 'merge';
   /** Repo-relative paths to contents. */
   readonly files: ReadonlyMap<string, Uint8Array>;
 }

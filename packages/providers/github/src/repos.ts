@@ -36,6 +36,7 @@ const repoResponse = z.object({
 });
 const sha = z.object({ sha: z.string().regex(/^[0-9a-f]{40}$/) });
 const refResponse = z.object({ object: sha });
+const commitResponse = z.object({ tree: sha });
 
 export function createGitHubRepositories(options: GitHubRepositoriesOptions): RepositoryHost {
   const doFetch = options.fetch ?? fetch;
@@ -121,7 +122,14 @@ export function createGitHubRepositories(options: GitHubRepositoriesOptions): Re
       const branch = checked(BRANCH, request.branch, 'branch');
       const ref = parse(refResponse, await call('GET', `${repo}/git/ref/heads/${branch}`));
 
-      // Blobs first (a few at a time), then one tree that replaces the whole content, then the commit.
+      // Merge keeps the branch's files: the new tree is built on the tip's tree.
+      const baseTree =
+        request.mode === 'merge'
+          ? parse(commitResponse, await call('GET', `${repo}/git/commits/${ref.object.sha}`)).tree
+              .sha
+          : undefined;
+
+      // Blobs first (a few at a time), then one tree, then the commit.
       const entries = [...request.files.entries()];
       const tree: { path: string; mode: '100644'; type: 'blob'; sha: string }[] = new Array<never>(
         entries.length,
@@ -144,7 +152,13 @@ export function createGitHubRepositories(options: GitHubRepositoriesOptions): Re
         Array.from({ length: Math.min(options.concurrency ?? 8, entries.length) }, worker),
       );
 
-      const newTree = parse(sha, await call('POST', `${repo}/git/trees`, { tree }));
+      const newTree = parse(
+        sha,
+        await call('POST', `${repo}/git/trees`, {
+          tree,
+          ...(baseTree === undefined ? {} : { base_tree: baseTree }),
+        }),
+      );
       const commit = parse(
         sha,
         await call('POST', `${repo}/git/commits`, {

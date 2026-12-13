@@ -184,6 +184,34 @@ describe('commitFiles', () => {
   });
 });
 
+describe('commitFiles merge mode', () => {
+  it('builds the tree on the tip commit tree so other files stay', async () => {
+    const { host, calls } = make((c) => {
+      if (c.method === 'GET' && c.path.endsWith('/git/ref/heads/main'))
+        return { json: { object: { sha: SHA(1) } } };
+      if (c.method === 'GET' && c.path.endsWith(`/git/commits/${SHA(1)}`))
+        return { json: { tree: { sha: SHA(5) } } };
+      if (c.path.endsWith('/git/blobs')) return { status: 201, json: { sha: SHA(2) } };
+      if (c.path.endsWith('/git/trees')) return { status: 201, json: { sha: SHA(7) } };
+      if (c.path.endsWith('/git/commits')) return { status: 201, json: { sha: SHA(8) } };
+      if (c.method === 'PATCH') return { json: {} };
+      return undefined;
+    });
+    await host.commitFiles({
+      repo: 'hello',
+      branch: 'main',
+      message: 'Add workflow',
+      mode: 'merge',
+      files: new Map([['.github/workflows/deploy.yml', new TextEncoder().encode('x')]]),
+    });
+    const tree = calls.find((c) => c.path.endsWith('/git/trees'))?.body as { base_tree?: string };
+    expect(tree.base_tree).toBe(SHA(5));
+    expect(
+      calls.find((c) => c.path.endsWith('/git/commits') && c.method === 'POST')?.body,
+    ).toMatchObject({ parents: [SHA(1)] });
+  });
+});
+
 describe('repo settings', () => {
   it('sets the OIDC subject template to repo, context, job_workflow_ref', async () => {
     const { host, calls } = make(() => ({ json: {} }));
