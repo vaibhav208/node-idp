@@ -8,11 +8,11 @@ Without these settings the API still runs; `POST /apps` simply isn't available (
 
 1. GitHub → org **node-idp-apps** → Settings → Developer settings → GitHub Apps → **New GitHub App**.
 2. Name: anything unique (e.g. `node-idp-platform`). Homepage URL: the platform repo URL. Untick **Webhook → Active**.
-3. **Repository permissions** (verified by a real run on 2026-12-13, except that Variables was missing and had to be added afterwards; try dropping Administration later and re-run the check):
-   - Administration: Read and write
+3. **Repository permissions** (verified by a real run on 2026-12-13, except that Variables was missing and had to be added afterwards):
+   - Administration: Read and write (**keep it**: GitHub requires it to set a repo's OIDC subject template and to delete a repository; reviewed in Phase 8, it cannot be dropped)
    - Repository creation: Read and write (create repos in the org)
    - Contents: Read and write (push code)
-   - Actions: Read and write (OIDC subject template)
+   - Actions: Read and write (list pipeline runs for the app page)
    - Variables: Read and write (repo variables)
    - Secrets: Read and write (optional per-app secrets; without it Apply still works, just without secrets)
    - Environments: Read and write
