@@ -256,3 +256,38 @@ describe('DELETE /servers/:name', () => {
     expect(ctx.rows.get('web-1')?.summary.status).toBe('failed');
   });
 });
+
+describe('bootstrap', () => {
+  it('runs the bootstrap before the server becomes ready; a failure marks it failed', async () => {
+    for (const fail of [false, true]) {
+      const mem = memoryServers();
+      await mem.store.create({
+        name: 'web-9',
+        placement: 'private_alb',
+        instanceType: 't3.micro',
+        actorId: 'a',
+        correlationId: 'c',
+      });
+      const order: string[] = [];
+      const service = createServerService({
+        store: mem.store,
+        runner: {
+          apply: () => {
+            order.push('terraform');
+            return Promise.resolve({ instance_id: 'i-1' });
+          },
+          destroy: () => Promise.resolve(),
+        },
+        logger: createLogger({ name: 'api', level: 'silent' }),
+        bootstrap: () => {
+          order.push('bootstrap');
+          return fail ? Promise.reject(new Error('ssm down')) : Promise.resolve();
+        },
+      });
+      service.provision('web-9', 'private_alb', 't3.micro');
+      await service.idle();
+      expect(order).toEqual(['terraform', 'bootstrap']);
+      expect(mem.rows.get('web-9')?.summary.status).toBe(fail ? 'failed' : 'ready');
+    }
+  });
+});

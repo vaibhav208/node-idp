@@ -9,6 +9,8 @@ export interface ServerServiceOptions {
   /** Availability zone index for new servers (NAT lives in one AZ; keep servers near it). Default 0. */
   readonly azIndex?: number;
   readonly nodeMajor?: 22 | 24;
+  /** Installs the software on a new server (SSM). Without it a server is ready as soon as Terraform is. */
+  readonly bootstrap?: (server: string) => Promise<void>;
 }
 
 /**
@@ -42,6 +44,7 @@ export function createServerService(options: ServerServiceOptions) {
                 root_volume_gb: 16,
               },
             });
+            await options.bootstrap?.(name);
             await store.markReady(name, {
               ...(outputs.instance_id ? { instanceId: outputs.instance_id } : {}),
               ...(outputs.private_ip ? { privateIp: outputs.private_ip } : {}),

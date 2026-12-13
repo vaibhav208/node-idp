@@ -161,10 +161,10 @@ Server layout: `/var/www/idp/<app>/{releases/<sha>, shared/, current → release
 | M1.7c | Starter Grafana dashboard `IDP overview` (provisioned from files; API, worker, queue health and logs) | done 2026-12-13 (all 8 panel queries return data through Grafana) |
 | M1.8 | Pipeline catalogue + engine | done 2026-12-13 (`modules-v0.2.0`; generated build job verified on GitHub; live deploy test waits for AWS) |
 | Phase 2 | GitHub App: repo from ZIP, OIDC template | planned |
-| Phase 3 | AWS integration: accounts, servers through tf-runner | planned |
+| Phase 3 | AWS integration: accounts, servers through tf-runner | API done 2026-12-13 (in-process runner, no separate tf-runner app yet) |
 | Phase 4 | Deploy config (port, path, memory, env, secrets) | planned |
 | Phase 5 | Drag-and-drop builder UI | planned |
-| Phase 6 | Review and Apply | planned |
+| Phase 6 | Review and Apply | API done 2026-12-13, UI pending |
 | Phase 7 | Dashboard (status, history, rollback, logs, metrics) | planned |
 | Phase 8 | Hardening | planned |
 | Phase 9 | Host the IDP on EC2: one `t3.small` in a private subnet behind the ALB, instance role instead of keys (D26) | planned |

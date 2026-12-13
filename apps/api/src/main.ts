@@ -40,6 +40,7 @@ import { buildApp } from './app.ts';
 import { createApplyService } from './apply/service.ts';
 import { createPrismaApplyStore } from './apply/prisma-store.ts';
 import { createPrismaAppStore } from './apps/prisma-store.ts';
+import { createBootstrapper } from './servers/bootstrap.ts';
 import { createServerService } from './servers/service.ts';
 import { createPrismaServerStore } from './servers/prisma-store.ts';
 import { createPrismaDeployStore } from './deploy/prisma-store.ts';
@@ -157,7 +158,15 @@ async function main(): Promise<void> {
     const interrupted = await store.failInterrupted();
     if (interrupted > 0) logger.warn({ interrupted }, 'marked interrupted server work as failed');
     const runner = createTerraformRunner({ repoRoot: REPO_ROOT, logger });
-    servers = { store, service: createServerService({ store, runner, logger }) };
+    servers = {
+      store,
+      service: createServerService({
+        store,
+        runner,
+        logger,
+        bootstrap: createBootstrapper({ repoRoot: REPO_ROOT, logger }),
+      }),
+    };
     // Apply needs the repo host (GitHub App), the runner and where the modules live.
     if (apps && platformRepo !== undefined) {
       const prefix = config.app.IDP_NAME_PREFIX;
