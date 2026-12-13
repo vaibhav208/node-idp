@@ -33,7 +33,10 @@ export function createBootstrapper(options: BootstrapOptions): (server: string) 
             env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', LANG: 'C' },
           },
           (error, stdout, stderr) => {
-            if (!error) { resolve(); return; }
+            if (!error) {
+              resolve();
+              return;
+            }
             const tail = `${stdout}\n${stderr}`.trim().split('\n').slice(-3).join(' | ');
             reject(new Error(`bootstrap failed: ${tail.slice(0, 300)}`));
           },
