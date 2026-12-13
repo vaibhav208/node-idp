@@ -63,6 +63,7 @@ function setup(overrides: Partial<RepositoryHost> = {}, existing: string[] = [])
           githubRepo: name,
           createdAt: new Date('2026-12-13T10:00:00Z'),
           environments: ['dev'],
+          url: name === 'alpha' ? 'http://alb.example/alpha/' : null,
         })),
       ),
     create: (a) => {
@@ -221,12 +222,14 @@ describe('GET /apps', () => {
         repositoryUrl: 'https://github.com/node-idp-apps/alpha',
         createdAt: '2026-12-13T10:00:00.000Z',
         environments: ['dev'],
+        url: 'http://alb.example/alpha/',
       },
       {
         name: 'beta',
         repositoryUrl: 'https://github.com/node-idp-apps/beta',
         createdAt: '2026-12-13T10:00:00.000Z',
         environments: ['dev'],
+        url: null,
       },
     ]);
   });

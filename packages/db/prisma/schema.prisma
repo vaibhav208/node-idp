@@ -162,6 +162,8 @@ model Environment {
   domain        String?  @unique
   /// per-environment OIDC deploy role (D15)
   deployRoleArn String?  @map("deploy_role_arn")
+  /// where the app answers (set by Apply; null until then or for public-IP servers)
+  url           String?
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 

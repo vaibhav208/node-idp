@@ -244,6 +244,7 @@ describe('apps', () => {
     repositoryUrl: 'https://github.com/node-idp-apps/hello',
     createdAt: '2026-12-13T09:00:00.000Z',
     environments: ['dev'],
+    url: 'http://alb.example/hello/',
   };
 
   it('lists apps with a repository link and environments, or an empty state', async () => {
@@ -254,6 +255,14 @@ describe('apps', () => {
     expect(link.getAttribute('href')).toBe(APP.repositoryUrl);
     expect(link.getAttribute('rel')).toContain('noopener');
     expect(screen.getByText('dev')).toBeDefined();
+    const open = screen.getByRole('link', { name: 'http://alb.example/hello/' });
+    expect(open.getAttribute('href')).toBe('http://alb.example/hello/');
+    expect(open.getAttribute('rel')).toContain('noopener');
+    cleanup();
+
+    stubApi(ADMIN, { 'GET /api/apps': () => json(200, { apps: [{ ...APP, url: null }] }) });
+    renderAt('/apps');
+    expect(await screen.findByText('not deployed yet')).toBeDefined();
     cleanup();
 
     stubApi(ADMIN, { 'GET /api/apps': () => json(200, { apps: [] }) });

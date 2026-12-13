@@ -13,7 +13,7 @@ export function createPrismaAppStore(prisma: PrismaClient): AppStore {
           name: true,
           createdAt: true,
           repository: { select: { githubOwner: true, githubRepo: true } },
-          environments: { select: { name: true }, orderBy: { name: 'asc' } },
+          environments: { select: { name: true, url: true }, orderBy: { name: 'asc' } },
         },
       });
       return rows.flatMap((row) =>
@@ -25,6 +25,7 @@ export function createPrismaAppStore(prisma: PrismaClient): AppStore {
                 githubRepo: row.repository.githubRepo,
                 createdAt: row.createdAt,
                 environments: row.environments.map((e) => e.name),
+                url: row.environments.find((e) => e.url)?.url ?? null,
               },
             ]
           : [],

@@ -61,6 +61,13 @@ export function createPrismaApplyStore(prisma: PrismaClient): ApplyStore {
       };
     },
 
+    async setUrl(app, environment, url) {
+      await prisma.environment.updateMany({
+        where: { name: environment, application: { name: app } },
+        data: { url },
+      });
+    },
+
     async record(event) {
       const app = await prisma.application.findUnique({
         where: { name: event.app },

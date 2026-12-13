@@ -27,6 +27,8 @@ export interface ApplyTarget {
 export interface ApplyStore {
   /** null if the app, environment or its server is unknown. */
   load(app: string, environment: string): Promise<ApplyTarget | null>;
+  /** Remember where the app answers (shown in the apps list). */
+  setUrl(app: string, environment: string, url: string): Promise<void>;
   /** Audit trail: `app.apply_started`, `app.apply_succeeded` or `app.apply_failed`. */
   record(event: {
     action: 'app.apply_started' | 'app.apply_succeeded' | 'app.apply_failed';

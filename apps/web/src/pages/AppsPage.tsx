@@ -45,11 +45,12 @@ export function AppsPage() {
           </Link>
         </div>
       ) : (
-        <table className="w-full max-w-3xl border-collapse overflow-hidden rounded-lg border border-slate-200 bg-white text-left text-sm">
+        <table className="w-full max-w-5xl border-collapse overflow-hidden rounded-lg border border-slate-200 bg-white text-left text-sm">
           <thead className="bg-slate-50 text-slate-600">
             <tr>
               <th className="px-4 py-2 font-medium">App</th>
               <th className="px-4 py-2 font-medium">Repository</th>
+              <th className="px-4 py-2 font-medium">URL</th>
               <th className="px-4 py-2 font-medium">Environments</th>
               <th className="px-4 py-2 font-medium">Created</th>
             </tr>
@@ -71,6 +72,20 @@ export function AppsPage() {
                   >
                     Open on GitHub
                   </a>
+                </td>
+                <td className="px-4 py-2">
+                  {app.url ? (
+                    <a
+                      href={app.url}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="break-all text-teal-700 underline"
+                    >
+                      {app.url}
+                    </a>
+                  ) : (
+                    <span className="text-slate-500">not deployed yet</span>
+                  )}
                 </td>
                 <td className="px-4 py-2">
                   {app.environments.length > 0 ? app.environments.join(', ') : 'none yet'}

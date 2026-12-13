@@ -72,6 +72,7 @@ export function createApplyService(options: ApplyServiceOptions) {
         instance: app.name,
         vars: { server: server.name, priority: 100 + app.rank },
       });
+      if (route.url) await store.setUrl(app.name, environment, route.url);
       set(1, { status: 'done', ...(route.url ? { detail: route.url } : {}) });
     } else {
       set(1, { status: 'skipped', detail: 'public-IP servers are reached directly' });

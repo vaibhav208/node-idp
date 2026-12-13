@@ -17,6 +17,7 @@ export interface StoredApp {
   readonly githubRepo: string;
   readonly createdAt: Date;
   readonly environments: readonly string[];
+  readonly url: string | null;
 }
 
 /** Persistence for applications and their repositories. */

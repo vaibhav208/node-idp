@@ -52,6 +52,7 @@ function setup(
   const commits: CommitFilesRequest[] = [];
   const variables: Record<string, string>[] = [];
   const events: string[] = [];
+  const urls: string[] = [];
   const runner: InfrastructureRunner = {
     apply: (r) => {
       calls.push(`stack:${r.stack}`);
@@ -94,6 +95,10 @@ function setup(
   };
   const store: ApplyStore = {
     load: () => Promise.resolve(opts.target === undefined ? target() : opts.target),
+    setUrl: (app, env, url) => {
+      urls.push(`${app}/${env}=${url}`);
+      return Promise.resolve();
+    },
     record: (e) => {
       events.push(e.action);
       return Promise.resolve();
@@ -109,7 +114,7 @@ function setup(
     documentPrefix: 'IDP',
     platformRepo: 'vaibhav208/node-idp',
   });
-  return { service, calls, stacks, commits, variables, events };
+  return { service, calls, stacks, commits, variables, events, urls };
 }
 
 describe('apply service without the Secrets permission', () => {
@@ -174,6 +179,7 @@ describe('apply service', () => {
     expect(text).not.toMatch(/IDP_X|debug/);
     expect(t.service.get('hello', 'prod')).toMatchObject({ state: 'succeeded' });
     expect(t.events).toEqual(['app.apply_started', 'app.apply_succeeded']);
+    expect(t.urls).toEqual(['hello/prod=http://alb/hello/']);
   });
 
   it('skips the route for public-IP servers', async () => {

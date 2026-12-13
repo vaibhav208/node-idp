@@ -43,6 +43,7 @@ function setup() {
   const service = createApplyService({
     store: {
       load: (name) => Promise.resolve(name === 'hello' ? target : null),
+      setUrl: () => Promise.resolve(),
       record: () => Promise.resolve(),
     },
     runner: {

@@ -96,6 +96,16 @@ describe('createPrismaApplyStore', () => {
     expect(first?.app.rank).toBeLessThan(target?.app.rank ?? -1);
   });
 
+  it('remembers where the app answers and the apps list shows it', async () => {
+    await createApp('apply-url');
+    await save('apply-url', 'dev', 3111);
+    expect((await apps.list()).find((a) => a.name === 'apply-url')?.url).toBeNull();
+    await store.setUrl('apply-url', 'dev', 'http://alb.example/apply-url/');
+    expect((await apps.list()).find((a) => a.name === 'apply-url')?.url).toBe(
+      'http://alb.example/apply-url/',
+    );
+  });
+
   it('returns null for unknown apps and environments', async () => {
     expect(await store.load('nope-app', 'dev')).toBeNull();
     expect(await store.load('apply-second', 'staging')).toBeNull();

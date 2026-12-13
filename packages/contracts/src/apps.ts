@@ -21,6 +21,8 @@ export const appSummary = z.object({
   repositoryUrl: z.url(),
   createdAt: z.iso.datetime(),
   environments: z.array(z.string()),
+  /** Where the app answers once applied; null before that (and for public-IP servers). */
+  url: z.url().nullable(),
 });
 export const appListResponse = z.object({ apps: z.array(appSummary) });
 export type AppSummary = z.infer<typeof appSummary>;

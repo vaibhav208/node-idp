@@ -44,6 +44,7 @@ export function createAppRoutes(options: AppRoutesOptions) {
           repositoryUrl: `https://github.com/${a.githubOwner}/${a.githubRepo}`,
           createdAt: a.createdAt.toISOString(),
           environments: [...a.environments],
+          url: a.url,
         })),
       }),
     );
