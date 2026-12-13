@@ -7,12 +7,14 @@ import {
   appEnv,
   ConfigError,
   databaseEnv,
+  deployEnv,
   githubAppEnv,
   githubOAuthEnv,
   isApiKey,
   isAppKey,
   isGitHubAppKey,
   isDatabaseKey,
+  isDeployKey,
   isGitHubOAuthKey,
   isSessionKey,
   isTelemetryKey,
@@ -23,6 +25,7 @@ import {
 } from '@idp/config';
 import { createPrismaClient, databaseUrl } from '@idp/db';
 import { createLogger, logFilePath } from '@idp/logger';
+import { loadCatalog } from '@idp/pipeline-catalog';
 import {
   createGitHubAppAuth,
   createGitHubOAuth,
@@ -32,6 +35,7 @@ import { startTelemetry } from '@idp/telemetry';
 import packageJson from '../package.json' with { type: 'json' };
 import { buildApp } from './app.ts';
 import { createPrismaAppStore } from './apps/prisma-store.ts';
+import { createPrismaDeployStore } from './deploy/prisma-store.ts';
 import { createPrismaAuthStore } from './auth/prisma-store.ts';
 
 const ENV_FILE = new URL('../../../.env', import.meta.url);
@@ -48,6 +52,7 @@ const needed = (key: string): boolean =>
   isGitHubOAuthKey(key) ||
   isSessionKey(key) ||
   isGitHubAppKey(key) ||
+  isDeployKey(key) ||
   isTelemetryKey(key);
 
 function readConfig() {
@@ -62,6 +67,7 @@ function readConfig() {
       session: sessionEnv,
       telemetry: telemetryEnv,
       ghApp: githubAppEnv,
+      deploy: deployEnv,
     },
     { ...readEnvFile(ENV_FILE, needed), ...fromShell },
   );
@@ -120,11 +126,25 @@ async function main(): Promise<void> {
   } else {
     logger.warn('GitHub App not configured: creating apps from uploads is disabled');
   }
+  // Deploy settings need the module catalogue and where the workflows point.
+  const { GITHUB_PLATFORM_REPO: platformRepo, MODULES_REF: modulesRef } = config.deploy;
+  let deploy;
+  if (platformRepo !== undefined && modulesRef !== undefined) {
+    deploy = {
+      store: createPrismaDeployStore(prisma),
+      catalog: loadCatalog(resolve(REPO_ROOT, 'pipeline-modules')),
+      platformRepo,
+      modulesRef,
+    };
+  } else {
+    logger.warn('GITHUB_PLATFORM_REPO or MODULES_REF not set: saving deploy settings is disabled');
+  }
   const app = buildApp({
     logger,
     version: packageJson.version,
     meter: telemetry.meter,
     ...(apps ? { apps } : {}),
+    ...(deploy ? { deploy } : {}),
     checkDatabase: async () => {
       await prisma.$queryRaw`SELECT 1`;
     },

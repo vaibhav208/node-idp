@@ -75,12 +75,25 @@ export const githubAppEnv = z.object({
   MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(200).default(50),
 });
 
+/** Where generated workflows point: the platform repo (modules + node-deploy.yml) and the modules release. Both or neither. */
+export const deployEnv = z.object({
+  GITHUB_PLATFORM_REPO: z
+    .string()
+    .regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/)
+    .optional(),
+  MODULES_REF: z
+    .string()
+    .regex(/^modules-v\d+\.\d+\.\d+$/)
+    .optional(),
+});
+
 export type AppEnv = z.output<typeof appEnv>;
 export type DatabaseEnv = z.output<typeof databaseEnv>;
 export type ApiEnv = z.output<typeof apiEnv>;
 export type GitHubOAuthEnv = z.output<typeof githubOAuthEnv>;
 export type SessionEnv = z.output<typeof sessionEnv>;
 export type GitHubAppEnv = z.output<typeof githubAppEnv>;
+export type DeployEnv = z.output<typeof deployEnv>;
 export type WorkerEnv = z.output<typeof workerEnv>;
 export type TelemetryEnv = z.output<typeof telemetryEnv>;
 
@@ -93,3 +106,4 @@ export const isSessionKey = (key: string): boolean => key in sessionEnv.shape;
 export const isWorkerKey = (key: string): boolean => key in workerEnv.shape;
 export const isTelemetryKey = (key: string): boolean => key in telemetryEnv.shape;
 export const isGitHubAppKey = (key: string): boolean => key in githubAppEnv.shape;
+export const isDeployKey = (key: string): boolean => key in deployEnv.shape;

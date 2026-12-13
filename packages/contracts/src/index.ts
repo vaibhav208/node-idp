@@ -20,6 +20,16 @@ export type {
 } from './auth.ts';
 export { appName, createAppQuery, createAppResponse } from './apps.ts';
 export type { CreateAppResponse } from './apps.ts';
+export {
+  environmentName,
+  environmentParams,
+  environmentResponse,
+  environmentSpec,
+  pipelineItem,
+  saveEnvironmentRequest,
+  serverName,
+} from './deploy.ts';
+export type { EnvironmentResponse, EnvironmentSpec } from './deploy.ts';
 export { ERROR_CODES, errorCode, errorResponse, validationIssue } from './errors.ts';
 export type { ErrorCode, ErrorResponse, ValidationIssue } from './errors.ts';
 export { checkStatus, healthResponse, readinessResponse } from './health.ts';

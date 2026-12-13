@@ -9,6 +9,8 @@ import Fastify, { LogController } from 'fastify';
 import { createAppRoutes } from './apps/routes.ts';
 import type { AppRoutesOptions } from './apps/routes.ts';
 import { createAuth } from './auth/routes.ts';
+import { createDeployRoutes } from './deploy/routes.ts';
+import type { DeployRoutesOptions } from './deploy/routes.ts';
 import type { AuthOptions } from './auth/routes.ts';
 import { errorHandler, notFoundHandler } from './errors.ts';
 import { serializerCompiler, validatorCompiler } from './zod.ts';
@@ -27,6 +29,8 @@ export interface AppOptions {
   readonly meter?: Meter;
   /** Creating apps from ZIP uploads. */
   readonly apps?: Omit<AppRoutesOptions, 'requireDeveloper'>;
+  /** Deploy settings per environment (needs the pipeline catalogue). */
+  readonly deploy?: Omit<DeployRoutesOptions, 'requireDeveloper' | 'requireViewer'>;
 }
 
 /** Incoming X-Request-Id values are reused only if they look like an ID (no log injection). */
@@ -102,6 +106,15 @@ export function buildApp(options: AppOptions) {
   app.addHook('onRequest', auth.sameOriginOnly);
   void app.register(fastifyCookie, { secret: auth.cookieSecret });
   void app.register(auth.plugin);
+  if (options.deploy) {
+    void app.register(
+      createDeployRoutes({
+        ...options.deploy,
+        requireDeveloper: auth.requireRole('developer'),
+        requireViewer: auth.requireRole('viewer'),
+      }),
+    );
+  }
   if (options.apps) {
     void app.register(
       createAppRoutes({ ...options.apps, requireDeveloper: auth.requireRole('developer') }),

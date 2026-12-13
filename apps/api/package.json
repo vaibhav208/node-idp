@@ -30,6 +30,7 @@
   "devDependencies": {
     "@idp/tooling": "workspace:*",
     "@opentelemetry/sdk-metrics": "catalog:",
+    "yaml": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:",
