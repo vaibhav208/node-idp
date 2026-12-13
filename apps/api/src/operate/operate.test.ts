@@ -3,7 +3,7 @@ import { createLogger } from '@idp/logger';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.ts';
 import type { App } from '../app.ts';
-import { createRollbackRunner } from '../deletion/adapters.ts';
+import { createLogReader, createRollbackRunner } from '../deletion/adapters.ts';
 import { createFakeProvider, createMemoryStore } from '../testing/fakes.ts';
 import { createOperateService } from './service.ts';
 import type { OperateStore } from './store.ts';
@@ -18,6 +18,7 @@ afterEach(async () => {
 
 function setup(opts: { probe?: number | null; failRollback?: boolean; busy?: boolean } = {}) {
   const rollbacks: string[] = [];
+  const logCalls: string[] = [];
   const events: { action: string; error?: string }[] = [];
   const store: OperateStore = {
     load: (name, env) =>
@@ -43,6 +44,10 @@ function setup(opts: { probe?: number | null; failRollback?: boolean; busy?: boo
       return Promise.resolve();
     },
     probe: () => Promise.resolve(opts.probe === undefined ? 200 : opts.probe),
+    logs: (server, name, lines) => {
+      logCalls.push(`${server}:${name}:${String(lines)}`);
+      return Promise.resolve('line one\nline two\n');
+    },
     logger: createLogger({ name: 'api', level: 'silent' }),
     busy: () => opts.busy === true,
     now: () => new Date('2026-12-13T12:00:00Z'),
@@ -63,7 +68,7 @@ function setup(opts: { probe?: number | null; failRollback?: boolean; busy?: boo
     },
     operate: { service },
   });
-  return { app, fake, rollbacks, events };
+  return { app, fake, rollbacks, events, logCalls };
 }
 
 async function signIn(ctx: ReturnType<typeof setup>, orgRole: 'admin' | 'member') {
@@ -200,6 +205,66 @@ describe('rollback runner', () => {
     await expect(run('web-1; ls', 'hello', 'previous')).rejects.toThrow('invalid server');
     await expect(run('web-1', 'hello', '$(id)')).rejects.toThrow('invalid release');
     await expect(run('web-1', 'a b', 'previous')).rejects.toThrow('invalid app');
+    expect(seen).toHaveLength(1);
+  });
+});
+
+describe('logs', () => {
+  const url = '/apps/hello/environments/dev/logs';
+
+  it('is for developers and up; viewers get nothing and the server is not asked', async () => {
+    const ctx = setup();
+    const viewer = await signIn(ctx, 'member');
+    const denied = await ctx.app.inject({ method: 'GET', url, headers: { cookie: viewer } });
+    expect(denied.statusCode).toBe(403);
+    expect(ctx.logCalls).toEqual([]);
+    const admin = await signIn(ctx, 'admin');
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: `${url}?lines=50`,
+      headers: { cookie: admin },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ text: 'line one\nline two\n' });
+    expect(ctx.logCalls).toEqual(['web-1:hello:50']);
+  });
+
+  it('bounds the line count and reports unknown environments and servers not ready', async () => {
+    const ctx = setup();
+    const admin = await signIn(ctx, 'admin');
+    const get = (path: string) =>
+      ctx.app.inject({ method: 'GET', url: path, headers: { cookie: admin } });
+    expect((await get(`${url}?lines=5000`)).statusCode).toBe(400);
+    expect((await get(`${url}?lines=abc`)).statusCode).toBe(400);
+    expect((await get('/apps/nope/environments/dev/logs')).statusCode).toBe(404);
+    expect((await get('/apps/cold/environments/dev/logs')).statusCode).toBe(409);
+    expect(ctx.logCalls).toEqual([]);
+  });
+
+  it('the reader runs a fixed document in raw mode, strips colour codes and rejects odd input', async () => {
+    const seen: (readonly string[])[] = [];
+    const read = createLogReader((_s, args) => {
+      seen.push(args);
+      return Promise.resolve('\u001b[32mok\u001b[0m line');
+    });
+    expect(await read('web-1', 'hello', 100)).toBe('ok line');
+    expect(seen[0]).toEqual([
+      '-r',
+      '-s',
+      'web-1',
+      '-d',
+      'AppLogs',
+      '-p',
+      'AppName=hello',
+      '-p',
+      'Lines=100',
+      '-w',
+      '90',
+    ]);
+    await expect(read('web-1', 'hello', 9)).rejects.toThrow('invalid line count');
+    await expect(read('web-1', 'hello', 501)).rejects.toThrow('invalid line count');
+    await expect(read('web-1;x', 'hello', 100)).rejects.toThrow('invalid server');
+    await expect(read('web-1', 'a b', 100)).rejects.toThrow('invalid app');
     expect(seen).toHaveLength(1);
   });
 });

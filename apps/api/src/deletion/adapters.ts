@@ -182,3 +182,35 @@ export async function probeUrl(url: string): Promise<number | null> {
     return null;
   }
 }
+
+const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, 'g');
+
+/** Reads the tail of an app's PM2 logs with the IDP-AppLogs document (raw output, capped). */
+export function createLogReader(
+  run: ScriptRunner,
+): (server: string, app: string, lines: number) => Promise<string> {
+  return async (server, app, lines) => {
+    if (!SERVER.test(server)) throw new Error('invalid server name');
+    if (!APP.test(app)) throw new Error('invalid app name');
+    if (!Number.isInteger(lines) || lines < 10 || lines > 500)
+      throw new Error('invalid line count');
+    const out = await run(
+      'scripts/ssm-run.sh',
+      [
+        '-r',
+        '-s',
+        server,
+        '-d',
+        'AppLogs',
+        '-p',
+        `AppName=${app}`,
+        '-p',
+        `Lines=${String(lines)}`,
+        '-w',
+        '90',
+      ],
+      3 * 60_000,
+    );
+    return out.replace(ANSI, '').slice(-200_000);
+  };
+}

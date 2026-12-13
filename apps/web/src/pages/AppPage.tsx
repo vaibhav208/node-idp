@@ -297,6 +297,7 @@ export function AppPage() {
           app={name}
           env={env}
           isAdmin={roleAtLeast(user.role, 'admin')}
+          canViewLogs={roleAtLeast(user.role, 'developer')}
         />
       ) : null}
       <RunsPanel app={name} />

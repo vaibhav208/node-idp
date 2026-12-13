@@ -156,6 +156,15 @@ module "ssm_documents" {
         AppName = { type = "String", description = "App name", allowedPattern = "^[a-z][a-z0-9-]{1,18}[a-z0-9]$" }
       }
     }
+    "${local.document_prefix}-AppLogs" = {
+      description     = "IDP: print the last lines of an app's PM2 logs (read-only)"
+      script          = file("${path.root}/../scripts/ssm/app-logs.sh")
+      timeout_seconds = 60
+      parameters = {
+        AppName = { type = "String", description = "App name", allowedPattern = "^[a-z][a-z0-9-]{1,18}[a-z0-9]$" }
+        Lines   = { type = "String", description = "Lines per stream (10-500)", allowedPattern = "^[1-9][0-9]{1,2}$", default = "100" }
+      }
+    }
     "${local.document_prefix}-Rollback" = {
       description     = "IDP: switch an app's current symlink back to an earlier release and reload PM2"
       script          = file("${path.root}/../scripts/ssm/rollback.sh")

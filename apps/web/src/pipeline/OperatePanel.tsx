@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { ApiError, getAppStatus, rollbackApp } from '../api/client.ts';
+import { ApiError, getAppLogs, getAppStatus, rollbackApp } from '../api/client.ts';
 import type { AppStatusResponse } from '@idp/contracts';
 
 const TONE = {
@@ -14,16 +14,20 @@ export function OperatePanel({
   app,
   env,
   isAdmin,
+  canViewLogs = false,
 }: {
   readonly app: string;
   readonly env: string;
   readonly isAdmin: boolean;
+  readonly canViewLogs?: boolean;
 }) {
   const [status, setStatus] = useState<AppStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [logs, setLogs] = useState<string | null>(null);
+  const [loadingLogs, setLoadingLogs] = useState(false);
 
   const check = useCallback(
     (signal?: AbortSignal) => {
@@ -48,6 +52,18 @@ export function OperatePanel({
       controller.abort();
     };
   }, [check]);
+
+  async function showLogs() {
+    setLoadingLogs(true);
+    setError(null);
+    try {
+      setLogs((await getAppLogs(app, env, 100)).text);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not read the logs.');
+    } finally {
+      setLoadingLogs(false);
+    }
+  }
 
   async function rollBack() {
     setBusy(true);
@@ -116,6 +132,26 @@ export function OperatePanel({
           </button>
         </div>
       )}
+      {canViewLogs ? (
+        <div className="mt-4 border-t border-slate-100 pt-3">
+          <button
+            type="button"
+            disabled={loadingLogs}
+            onClick={() => void showLogs()}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-50"
+          >
+            {loadingLogs ? 'Reading…' : logs === null ? 'Show logs' : 'Refresh logs'}
+          </button>
+          {logs !== null ? (
+            <pre
+              aria-label="App logs"
+              className="mt-3 max-h-96 overflow-auto rounded-md bg-slate-900 p-3 text-xs text-slate-100"
+            >
+              {logs === '' ? '(no output)' : logs}
+            </pre>
+          ) : null}
+        </div>
+      ) : null}
       {isAdmin ? (
         <div className="mt-4 border-t border-slate-100 pt-3">
           {confirming ? (

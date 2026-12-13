@@ -41,6 +41,7 @@ import { createPrismaConfigStore } from './config/prisma-store.ts';
 import {
   createBackupWriter,
   createRemoteDocument,
+  createLogReader,
   createRollbackRunner,
   createRuntimeEnv,
   probeUrl,
@@ -243,6 +244,7 @@ async function main(): Promise<void> {
               store: createPrismaOperateStore(prisma),
               rollback: createRollbackRunner(createScriptRunner(REPO_ROOT)),
               probe: probeUrl,
+              logs: createLogReader(createScriptRunner(REPO_ROOT)),
               logger,
               busy: (name) =>
                 (apply?.service.isApplying(name) ?? false) ||

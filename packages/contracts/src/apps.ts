@@ -95,6 +95,12 @@ export const appStatusResponse = z.object({
   checkedAt: z.string(),
 });
 export type AppStatusResponse = z.infer<typeof appStatusResponse>;
+/** The tail of the app's PM2 logs, read from the server (developers and up). */
+export const appLogsQuery = z.object({
+  lines: z.coerce.number().int().min(10).max(500).default(100),
+});
+export const appLogsResponse = z.object({ text: z.string(), fetchedAt: z.string() });
+export type AppLogsResponse = z.infer<typeof appLogsResponse>;
 export const appConfigParams = z.object({ name: appName });
 export const appConfigItemParams = z.object({
   name: appName,

@@ -1,4 +1,6 @@
 import {
+  appLogsQuery,
+  appLogsResponse,
   appStatusResponse,
   environmentParams,
   rollbackRequest,
@@ -12,6 +14,7 @@ import type { OperateService } from './service.ts';
 export interface OperateRoutesOptions {
   readonly service: OperateService;
   readonly requireAdmin: preHandlerAsyncHookHandler;
+  readonly requireDeveloper: preHandlerAsyncHookHandler;
   readonly requireViewer: preHandlerAsyncHookHandler;
 }
 
@@ -33,6 +36,32 @@ export function createOperateRoutes(options: OperateRoutesOptions) {
       async (request) => {
         const result = await options.service.status(request.params.name, request.params.env);
         if (result === 'not_found') throw new HttpError(404, 'NOT_FOUND', 'No such environment');
+        return result;
+      },
+    );
+
+    // Logs can contain whatever the app prints, so they are for developers and up.
+    api.get(
+      '/apps/:name/environments/:env/logs',
+      {
+        schema: {
+          params: environmentParams,
+          querystring: appLogsQuery,
+          response: { 200: appLogsResponse },
+        },
+        preHandler: options.requireDeveloper,
+      },
+      async (request) => {
+        const result = await options.service.logs(
+          request.params.name,
+          request.params.env,
+          request.query.lines,
+        );
+        if (result === 'not_found') throw new HttpError(404, 'NOT_FOUND', 'No such environment');
+        if (result === 'server_not_ready')
+          throw new HttpError(409, 'CONFLICT', 'The server is not ready');
+        if (result === 'unavailable')
+          throw new HttpError(404, 'NOT_FOUND', 'Reading logs is not available');
         return result;
       },
     );

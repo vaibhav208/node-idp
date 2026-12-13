@@ -46,6 +46,32 @@ describe('OperatePanel', () => {
     ]);
   });
 
+  it('developers can read logs on demand; the text is shown, not interpreted', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        url.includes('/logs')
+          ? json(200, { text: 'boot ok\n<b>not html</b>', fetchedAt: 'x' })
+          : json(200, STATUS),
+      ),
+    );
+    render(<OperatePanel app="hello" env="dev" isAdmin={false} canViewLogs />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show logs' }));
+    const pre = await screen.findByLabelText('App logs');
+    expect(pre.textContent).toBe('boot ok\n<b>not html</b>');
+    expect(pre.querySelector('b')).toBeNull();
+  });
+
+  it('shows no logs button without the right', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => json(200, STATUS)),
+    );
+    render(<OperatePanel app="hello" env="dev" isAdmin={false} />);
+    await screen.findByText('up');
+    expect(screen.queryByRole('button', { name: /logs/i })).toBeNull();
+  });
+
   it('hides rollback from non-admins and shows a down app', async () => {
     vi.stubGlobal(
       'fetch',

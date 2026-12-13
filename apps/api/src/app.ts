@@ -49,7 +49,10 @@ export interface AppOptions {
   /** Requests per minute per client address (0 or unset = off). */
   readonly rateLimitPerMin?: number;
   /** Status and rollback of running apps. */
-  readonly operate?: Omit<OperateRoutesOptions, 'requireAdmin' | 'requireViewer'>;
+  readonly operate?: Omit<
+    OperateRoutesOptions,
+    'requireAdmin' | 'requireDeveloper' | 'requireViewer'
+  >;
   /** Creating and deleting servers (admins). */
   readonly servers?: Omit<ServerRoutesOptions, 'requireAdmin'>;
   /** Deploy settings per environment (needs the pipeline catalogue). */
@@ -171,6 +174,7 @@ export function buildApp(options: AppOptions) {
       createOperateRoutes({
         ...options.operate,
         requireAdmin: auth.requireRole('admin'),
+        requireDeveloper: auth.requireRole('developer'),
         requireViewer: auth.requireRole('viewer'),
       }),
     );

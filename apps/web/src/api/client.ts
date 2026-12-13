@@ -2,6 +2,7 @@
 // schemas in @idp/contracts, so a contract change shows up as a type error
 // here and a mismatch at runtime becomes a clear ApiError, never bad data.
 import {
+  appLogsResponse,
   appStatusResponse,
   rollbackResponse,
   pipelineRunsResponse,
@@ -23,6 +24,7 @@ import {
   userListResponse,
 } from '@idp/contracts';
 import type {
+  AppLogsResponse,
   AppStatusResponse,
   RollbackResponse,
   PipelineRunsResponse,
@@ -391,4 +393,9 @@ export function rollbackApp(app: string, env: string): Promise<RollbackResponse>
     body: {},
     parser: rollbackResponse,
   });
+}
+
+/** GET .../logs (developer+): the tail of the app's PM2 logs on its server. */
+export function getAppLogs(app: string, env: string, lines = 100): Promise<AppLogsResponse> {
+  return request(`${envPath(app, env)}/logs?lines=${String(lines)}`, { parser: appLogsResponse });
 }

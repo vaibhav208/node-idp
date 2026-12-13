@@ -10,13 +10,14 @@
 #   -d  document without the prefix, e.g. Inspect, BootstrapHost
 #   -p  document parameter (repeatable), e.g. -p NodeMajor=24
 #   -w  max seconds to wait for the result (default 960)
+#   -r  raw: print only the command's own output (for programs reading it)
 # Exit code: 0 when the command succeeded on the server, 1 otherwise.
 set -euo pipefail
 # shellcheck disable=SC2016 # backticks in --query are JMESPath literals, not shell
 # shellcheck source=lib/common.sh
 . "$(dirname "$0")/lib/common.sh"
 
-server='' doc='' wait_s=960
+server='' doc='' wait_s=960 raw=''
 params='{}'
 while [ $# -gt 0 ]; do
   case $1 in
@@ -26,7 +27,8 @@ while [ $# -gt 0 ]; do
         [[ $kv == *=* ]] || die "-p needs Name=Value"
         params=$(jq -c --arg k "${kv%%=*}" --arg v "${kv#*=}" '. + {($k): [$v]}' <<<"$params") ;;
     -w) wait_s=${2:-}; shift 2 ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    -r) raw=1; shift ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
   esac
 done
@@ -35,6 +37,12 @@ if [ -z "$server" ] || [ -z "$doc" ]; then die "need -s <server> and -d <Documen
 [[ $doc =~ ^[A-Za-z0-9]+$ ]] || die "invalid document name: $doc (without prefix, e.g. Inspect)"
 [[ $wait_s =~ ^[0-9]+$ ]] || die "-w needs seconds"
 
+if [ -n "$raw" ]; then
+  # Quiet mode: no progress lines on stdout, only what the document printed.
+  step() { :; }
+  info() { :; }
+  ok() { :; }
+fi
 require_env_file
 tf_applied || die "the root stack isn't applied yet (cd terraform && terraform apply)"
 document="$(tf_out document_prefix)-$doc"
@@ -84,7 +92,7 @@ creds=$(idp_aws sts assume-role --role-arn "$operator" --role-session-name "idp-
   out=$(aws ssm get-command-invocation --command-id "$cmd_id" --instance-id "$id" --output json)
   jq -r '.StandardOutputContent' <<<"$out"
   errs=$(jq -r '.StandardErrorContent' <<<"$out")
-  [ -n "$errs" ] && printf '%s--- stderr ---%s\n%s\n' "$_c_ylw" "$_c_off" "$errs"
+  [ -n "$errs" ] && [ -z "$raw" ] && printf '%s--- stderr ---%s\n%s\n' "$_c_ylw" "$_c_off" "$errs"
   if [ "$status" = Success ]; then
     ok "$document: Success"
   else

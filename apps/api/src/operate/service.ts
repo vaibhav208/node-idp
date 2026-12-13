@@ -1,4 +1,4 @@
-import type { AppStatusResponse, RollbackResponse } from '@idp/contracts';
+import type { AppLogsResponse, AppStatusResponse, RollbackResponse } from '@idp/contracts';
 import type { Logger } from '@idp/logger';
 import type { OperateStore } from './store.ts';
 
@@ -7,7 +7,11 @@ export type RollbackRunner = (server: string, app: string, toSha: string) => Pro
 /** One GET; resolves with the HTTP status or null if nothing answered. */
 export type Probe = (url: string) => Promise<number | null>;
 
+/** Reads the last lines of an app's logs from its server. */
+export type LogReader = (server: string, app: string, lines: number) => Promise<string>;
+
 export interface OperateServiceOptions {
+  readonly logs?: LogReader;
   readonly store: OperateStore;
   readonly rollback: RollbackRunner;
   readonly probe: Probe;
@@ -63,6 +67,19 @@ export function createOperateService(options: OperateServiceOptions) {
         toSha,
       });
       return { toSha, finishedAt: now().toISOString() };
+    },
+
+    async logs(
+      app: string,
+      env: string,
+      lines: number,
+    ): Promise<AppLogsResponse | 'not_found' | 'server_not_ready' | 'unavailable'> {
+      if (!options.logs) return 'unavailable';
+      const target = await store.load(app, env);
+      if (!target) return 'not_found';
+      if (target.server.status !== 'ready') return 'server_not_ready';
+      const text = await options.logs(target.server.name, app, lines);
+      return { text, fetchedAt: now().toISOString() };
     },
 
     async status(app: string, env: string): Promise<AppStatusResponse | 'not_found'> {
