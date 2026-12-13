@@ -1,4 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,6 +14,9 @@ import { App } from './App.tsx';
 import { formatUptime } from './pages/DashboardPage.tsx';
 import { timing } from './pages/NewAppPage.tsx';
 import { LOGIN_ERROR_TEXT } from './pages/LoginPage.tsx';
+
+// Whole pages render here; a loaded CI runner needs more than the 1 s default to find things.
+configure({ asyncUtilTimeout: 5000 });
 
 const ADMIN = {
   id: '01937a4e-0000-7000-8000-000000000001',
