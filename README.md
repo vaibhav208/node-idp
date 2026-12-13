@@ -6,7 +6,7 @@ Upload a Node.js app as a ZIP, arrange its CI/CD by drag and drop, choose a serv
 - pushes a generated GitHub Actions workflow;
 - deploys the app to EC2 with **PM2** behind **Nginx**, through **AWS Systems Manager** (no SSH).
 
-> **Status: early rebuild (milestone M1.1).** The design, Mac setup scripts and monorepo foundation (tooling, config, logger, local Postgres, CI) exist so far. See [`PROJECT_STEPS.md`](PROJECT_STEPS.md) for the plan and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
+> **Status:** the platform works end to end on a real AWS account: upload a ZIP, build the pipeline, create a server, Apply, open the app from the Apps page, roll back, read logs, change runtime settings, delete the app (with a 10-day backup). The design and every decision are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); build history in [`PROJECT_STEPS.md`](PROJECT_STEPS.md).
 
 ## Why
 
@@ -17,24 +17,38 @@ Upload a Node.js app as a ZIP, arrange its CI/CD by drag and drop, choose a serv
 
 ## What you need
 
-- A Mac (Apple Silicon or Intel) with [Homebrew](https://brew.sh), or a Linux machine with the tools in `scripts/Brewfile`.
-- An AWS account with an **IAM user** and access keys (never root keys).
-- A GitHub organisation where you are an owner.
+- A Mac (Apple Silicon or Intel) with [Homebrew](https://brew.sh), or a Linux machine with the tools in `scripts/Brewfile`; Docker running.
+- An AWS account with an **IAM user** and access keys (never root keys). Running it costs roughly **$40/month** while the shared network (NAT instance, ALB) and one small server exist; `bash scripts/teardown.sh` removes everything.
+- A GitHub **organisation** where you are an owner (the platform creates one repo per app there).
+- Two GitHub registrations, both described in [`docs/GITHUB_APP.md`](docs/GITHUB_APP.md): a **GitHub App** (creates repos, commits, variables, secrets) and an **OAuth App** (sign-in, restricted to org members).
 
-## Quick start (fills in as milestones land)
+## Quick start
 
 ```bash
 git clone https://github.com/<owner>/node-idp.git && cd node-idp
-cp .env.example .env      # then edit .env: account ID, region, org, ...
+cp .env.example .env            # then edit .env: AWS account and region, GitHub org, the OAuth and App values
 bash scripts/setup-mac.sh       # macOS: tools via Homebrew, AWS CLI profile from .env
 bash scripts/init-secrets.sh    # fills empty generated secrets in .env (never prints them)
 bash scripts/verify-prereqs.sh  # checks tools, .env and AWS access (refuses root keys)
 pnpm install && pnpm check      # format, lint, typecheck, unit tests, dependency rules
-pnpm db:up                      # local Postgres 18 on 127.0.0.1 (Docker running)
-pnpm db:migrate && pnpm test:db # apply migrations; database integration tests
-pnpm start:api                  # API on 127.0.0.1:3000 (/healthz, /readyz)
-# M0.3: cd terraform && terraform init && terraform plan && terraform apply
+pnpm db:up && pnpm db:migrate   # local Postgres 18 on 127.0.0.1, then the schema
+
+# Shared AWS infrastructure (VPC, NAT, ALB, IAM, buckets, SSM documents): one Terraform root
+cd terraform && terraform init && terraform apply && cd ..
+
+# Run the platform (two terminals), then open http://127.0.0.1:5173 and sign in with GitHub
+pnpm start:api                  # API on 127.0.0.1:3000
+pnpm dev:web                    # UI on 127.0.0.1:5173 (/api is proxied)
+pnpm start:worker               # outbox relay and audit handlers
 ```
+
+## Using it
+
+1. **Apps → New app:** name, ZIP of your code, the pipeline (drag and drop modules), a server (an existing one or a new one), optional build variables/secrets and runtime settings. **Create and deploy** makes the repo, the server if needed, saves the settings and (admins) applies.
+2. The **Apps** page lists every app with its URL once applied. The app page shows status, pipeline runs, logs, runtime settings, a rollback button and the delete panel.
+3. Roles: org members start as `viewer`, org owners as `admin`; an admin promotes `developer`s on the Users page.
+
+Optional: `pnpm obs:init && pnpm obs:up` starts Grafana, Loki, Alloy, Telegraf and InfluxDB (dashboard *IDP overview*). `pnpm db:backup` dumps the platform's own database (`scripts/db-backup.sh` can list and restore).
 
 ## Repository layout
 
