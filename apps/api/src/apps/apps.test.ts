@@ -3,6 +3,7 @@ import { RepositoryHostError } from '@idp/domain';
 import type { CommitFilesRequest, RepositoryHost } from '@idp/domain';
 import { createLogger } from '@idp/logger';
 import { strToU8, zipSync } from 'fflate';
+import { configHostStubs } from '../testing/host.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.ts';
 import type { App } from '../app.ts';
@@ -49,6 +50,7 @@ function setup(overrides: Partial<RepositoryHost> = {}, existing: string[] = [])
     },
     ensureEnvironment: () => Promise.resolve(),
     setVariables: () => Promise.resolve(),
+    ...configHostStubs,
     ...overrides,
   };
   const store: AppStore = {

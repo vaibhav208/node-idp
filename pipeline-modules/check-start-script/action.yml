@@ -1,0 +1,17 @@
+name: Check the app can start
+description: IDP module check-start-script
+runs:
+  using: composite
+  steps:
+    - name: Check start script
+      shell: bash
+      run: |
+        node -e '
+          const p = require("./package.json");
+          if (p.scripts?.start) process.exit(0);
+          const fs = require("node:fs");
+          const main = p.main ?? "index.js";
+          if (fs.existsSync(main)) process.exit(0);
+          console.error("package.json has no \"start\" script and \"" + main + "\" does not exist");
+          process.exit(1);
+        '

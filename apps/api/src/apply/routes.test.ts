@@ -1,5 +1,6 @@
 import { applyRunResponse } from '@idp/contracts';
 import { createLogger } from '@idp/logger';
+import { configHostStubs } from '../testing/host.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.ts';
 import type { App } from '../app.ts';
@@ -59,6 +60,9 @@ function setup() {
       configureOidc: () => Promise.reject(new Error('unused')),
       commitFiles: () => Promise.resolve({ sha: 'abcdef123' }),
       ensureEnvironment: () => Promise.resolve(),
+      ...configHostStubs,
+      listVariables: () => Promise.resolve([]),
+      listSecretNames: () => Promise.resolve([]),
       setVariables: () => Promise.resolve(),
     },
     logger,

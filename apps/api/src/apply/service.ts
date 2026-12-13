@@ -85,6 +85,16 @@ export function createApplyService(options: ApplyServiceOptions) {
       IDP_DOCUMENT_PREFIX: options.documentPrefix,
       [roleVariable(environment)]: roleArn,
     });
+    // Variables and secrets the user added (optional) reach the build job by name.
+    const [vars, secretNames] = await Promise.all([
+      host.listVariables(repository.name),
+      host.listSecretNames(repository.name),
+    ]);
+    const own = (n: string) => !n.startsWith('IDP_') && !n.startsWith('GITHUB_');
+    const buildEnv = [
+      ...vars.filter((v) => own(v.name)).map((v) => ({ name: v.name, kind: 'variable' as const })),
+      ...secretNames.filter(own).map((name) => ({ name, kind: 'secret' as const })),
+    ].filter((e, i, all) => all.findIndex((x) => x.name === e.name) === i);
     set(2, { status: 'done' });
 
     set(3, { status: 'running' });
@@ -102,6 +112,7 @@ export function createApplyService(options: ApplyServiceOptions) {
       targets,
       platformRepo: options.platformRepo,
       modulesRef: spec.modulesRef,
+      buildEnv,
     });
     const commit = await host.commitFiles({
       repo: repository.name,

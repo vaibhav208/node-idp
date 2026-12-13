@@ -7,6 +7,7 @@ import type {
   RepositoryHost,
   RepositoryInfo,
 } from '@idp/domain';
+import sodium from 'libsodium-wrappers';
 import { z } from 'zod';
 import type { TokenSource } from './app-auth.ts';
 
@@ -25,6 +26,19 @@ const REPO = /^[A-Za-z0-9._-]{1,100}$/;
 const BRANCH = /^[A-Za-z0-9._/-]{1,100}$/;
 const ENVIRONMENT = /^[A-Za-z0-9._-]{1,60}$/;
 const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]{0,99}$/;
+const publicKey = z.object({ key_id: z.string().min(1), key: z.string().min(1) });
+const variableList = z.object({
+  variables: z.array(z.object({ name: z.string(), value: z.string() })),
+});
+const secretList = z.object({ secrets: z.array(z.object({ name: z.string() })) });
+
+/** GitHub's secret format: a libsodium sealed box to the repo's public key, base64. */
+async function seal(value: string, base64Key: string): Promise<string> {
+  await sodium.ready;
+  const key = sodium.from_base64(base64Key, sodium.base64_variants.ORIGINAL);
+  const sealed = sodium.crypto_box_seal(sodium.from_string(value), key);
+  return sodium.to_base64(sealed, sodium.base64_variants.ORIGINAL);
+}
 
 const repoResponse = z.object({
   id: z.number().int().positive(),
@@ -200,6 +214,41 @@ export function createGitHubRepositories(options: GitHubRepositoriesOptions): Re
           });
         }
       }
+    },
+
+    async listVariables(repo) {
+      const body = await call('GET', `${repoPath(repo)}/actions/variables?per_page=100`);
+      return variableList.parse(body).variables;
+    },
+
+    async listSecretNames(repo) {
+      const body = await call('GET', `${repoPath(repo)}/actions/secrets?per_page=100`);
+      return secretList.parse(body).secrets.map((x) => x.name);
+    },
+
+    async setSecrets(repo, secrets) {
+      const entries = Object.entries(secrets);
+      if (entries.length === 0) return;
+      for (const [name] of entries) checked(VARIABLE, name, 'secret name');
+      const key = publicKey.parse(
+        await call('GET', `${repoPath(repo)}/actions/secrets/public-key`),
+      );
+      for (const [name, value] of entries) {
+        await call('PUT', `${repoPath(repo)}/actions/secrets/${encodeURIComponent(name)}`, {
+          encrypted_value: await seal(value, key.key),
+          key_id: key.key_id,
+        });
+      }
+    },
+
+    async deleteVariable(repo, name) {
+      checked(VARIABLE, name, 'variable name');
+      await call('DELETE', `${repoPath(repo)}/actions/variables/${encodeURIComponent(name)}`);
+    },
+
+    async deleteSecret(repo, name) {
+      checked(VARIABLE, name, 'secret name');
+      await call('DELETE', `${repoPath(repo)}/actions/secrets/${encodeURIComponent(name)}`);
     },
   };
 }

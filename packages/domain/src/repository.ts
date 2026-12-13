@@ -19,6 +19,16 @@ export interface RepositoryHost {
   ensureEnvironment(repo: string, environment: string): Promise<void>;
   /** Create or update repo variables (not secrets). */
   setVariables(repo: string, variables: Readonly<Record<string, string>>): Promise<void>;
+  /** Repo variables with their values (variables are not secret). */
+  listVariables(
+    repo: string,
+  ): Promise<readonly { readonly name: string; readonly value: string }[]>;
+  /** Names of the repo secrets; GitHub never returns their values. */
+  listSecretNames(repo: string): Promise<readonly string[]>;
+  /** Create or update repo secrets. Values are encrypted before they leave the platform. */
+  setSecrets(repo: string, secrets: Readonly<Record<string, string>>): Promise<void>;
+  deleteVariable(repo: string, name: string): Promise<void>;
+  deleteSecret(repo: string, name: string): Promise<void>;
 }
 
 export interface CreateRepositoryRequest {

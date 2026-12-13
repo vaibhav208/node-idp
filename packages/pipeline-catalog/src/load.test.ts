@@ -15,7 +15,20 @@ describe('the real pipeline-modules catalogue', () => {
   it('loads and contains the starter modules', () => {
     const { modules } = loadCatalog(MODULES);
     expect([...modules.keys()].sort()).toEqual(
-      ['build', 'install-deps', 'lint', 'setup-node', 'test', 'upload-artifact'].sort(),
+      [
+        'audit',
+        'build',
+        'check-start-script',
+        'format-check',
+        'install-deps',
+        'lint',
+        'prune-dev-deps',
+        'setup-node',
+        'smoke-test',
+        'test',
+        'typecheck',
+        'upload-artifact',
+      ].sort(),
     );
   });
 

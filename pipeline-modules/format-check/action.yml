@@ -1,0 +1,14 @@
+name: Format check
+description: IDP module format-check
+inputs:
+  script:
+    description: npm script that checks formatting
+    default: 'format:check'
+runs:
+  using: composite
+  steps:
+    - name: Format check
+      shell: bash
+      env:
+        SCRIPT: ${{ inputs.script }}
+      run: npm run "$SCRIPT" --if-present

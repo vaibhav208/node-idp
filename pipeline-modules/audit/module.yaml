@@ -1,0 +1,11 @@
+id: audit
+name: Dependency audit
+description: Runs npm audit on production dependencies and fails on vulnerabilities at or above the chosen level.
+stage: quality
+requires: [setup-node]
+params:
+  level:
+    type: string
+    description: Lowest severity that fails the pipeline
+    default: high
+    options: [low, moderate, high, critical]

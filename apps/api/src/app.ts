@@ -8,6 +8,8 @@ import type { Meter } from '@idp/telemetry';
 import Fastify, { LogController } from 'fastify';
 import { createAppRoutes } from './apps/routes.ts';
 import type { AppRoutesOptions } from './apps/routes.ts';
+import { createConfigRoutes } from './config/routes.ts';
+import type { ConfigRoutesOptions } from './config/routes.ts';
 import { createApplyRoutes } from './apply/routes.ts';
 import type { ApplyRoutesOptions } from './apply/routes.ts';
 import { createAuth } from './auth/routes.ts';
@@ -33,6 +35,8 @@ export interface AppOptions {
   readonly meter?: Meter;
   /** Creating apps from ZIP uploads. */
   readonly apps?: Omit<AppRoutesOptions, 'requireDeveloper' | 'requireViewer'>;
+  /** Optional variables and secrets of an app's repo. */
+  readonly config?: Omit<ConfigRoutesOptions, 'requireDeveloper' | 'requireViewer'>;
   /** Apply: create access and routes, push the workflow (admins). */
   readonly apply?: Omit<ApplyRoutesOptions, 'requireAdmin' | 'requireViewer'>;
   /** Creating and deleting servers (admins). */
@@ -114,6 +118,15 @@ export function buildApp(options: AppOptions) {
   app.addHook('onRequest', auth.sameOriginOnly);
   void app.register(fastifyCookie, { secret: auth.cookieSecret });
   void app.register(auth.plugin);
+  if (options.config) {
+    void app.register(
+      createConfigRoutes({
+        ...options.config,
+        requireDeveloper: auth.requireRole('developer'),
+        requireViewer: auth.requireRole('viewer'),
+      }),
+    );
+  }
   if (options.apply) {
     void app.register(
       createApplyRoutes({

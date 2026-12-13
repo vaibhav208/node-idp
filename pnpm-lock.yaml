@@ -242,6 +242,9 @@ catalogs:
     jsdom:
       specifier: 31.0.1
       version: 31.0.1
+    libsodium-wrappers:
+      specifier: 0.8.4
+      version: 0.8.4
     pg:
       specifier: 8.23.1
       version: 8.23.1
@@ -666,6 +669,9 @@ importers:
       '@idp/domain':
         specifier: workspace:*
         version: link:../../domain
+      libsodium-wrappers:
+        specifier: 'catalog:'
+        version: 0.8.4
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -2349,6 +2355,12 @@ packages:
   levn@0.4.1:
     resolution: {integrity: sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ==}
     engines: {node: '>= 0.8.0'}
+
+  libsodium-wrappers@0.8.4:
+    resolution: {integrity: sha512-mu8aAWucZjTB5O/BtGXtW4e1agy7uHxNYG7zPthmmD1jU43LCDmSWZLN4JhflbdPXj3yDO4lxM1O9hLDgIOXDw==}
+
+  libsodium@0.8.4:
+    resolution: {integrity: sha512-lMcYaRi0zcs7tarATsQUYC7rstliIXZuoq0c6zXSgNtSNtdvBgkSegjWhpMJAXzKX3SUSwIp7+zEsob+j3LuRw==}
 
   light-my-request@6.8.3:
     resolution: {integrity: sha512-/r+5f5uKHEUtHMG+JaQYSdqzIUEWp+8vLrPQ6DJtmN2875cG4uxPuN1suDgJQlleA9hU+WGtNAYwqLo6JKuqdQ==}
@@ -4728,6 +4740,12 @@ snapshots:
     dependencies:
       prelude-ls: 1.2.1
       type-check: 0.4.0
+
+  libsodium-wrappers@0.8.4:
+    dependencies:
+      libsodium: 0.8.4
+
+  libsodium@0.8.4: {}
 
   light-my-request@6.8.3:
     dependencies:

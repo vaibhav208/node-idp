@@ -1,0 +1,5 @@
+id: prune-dev-deps
+name: Remove dev dependencies
+description: Runs npm prune --omit=dev so the uploaded artifact only carries what the app needs at run time. Place it last, after build and tests.
+stage: package
+requires: [install-deps]

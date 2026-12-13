@@ -1,0 +1,16 @@
+name: Dependency audit
+description: IDP module audit
+inputs:
+  level:
+    description: Lowest severity that fails the pipeline
+    default: high
+runs:
+  using: composite
+  steps:
+    - name: npm audit
+      shell: bash
+      env:
+        LEVEL: ${{ inputs.level }}
+      run: |
+        if [ ! -f package-lock.json ]; then echo "no package-lock.json, nothing to audit"; exit 0; fi
+        npm audit --omit=dev --audit-level="$LEVEL"

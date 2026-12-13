@@ -1,0 +1,5 @@
+id: check-start-script
+name: Check the app can start
+description: Fails early if package.json has no start script and no main file, because the server starts the app with npm start.
+stage: quality
+requires: [setup-node]

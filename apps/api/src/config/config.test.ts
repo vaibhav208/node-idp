@@ -1,0 +1,192 @@
+import { appConfigResponse } from '@idp/contracts';
+import type { RepositoryHost } from '@idp/domain';
+import { createLogger } from '@idp/logger';
+import { afterEach, describe, expect, it } from 'vitest';
+import { buildApp } from '../app.ts';
+import type { App } from '../app.ts';
+import { createFakeProvider, createMemoryStore } from '../testing/fakes.ts';
+import type { ConfigStore } from './store.ts';
+
+const PUBLIC_URL = 'http://127.0.0.1:5173';
+const ORIGIN = { origin: PUBLIC_URL };
+let app: App | undefined;
+afterEach(async () => {
+  await app?.close();
+  app = undefined;
+});
+
+function setup() {
+  const variables = new Map<string, string>([
+    ['IDP_AWS_REGION', 'ap-south-1'],
+    ['NODE_ENV_NAME', 'staging'],
+  ]);
+  const secrets = new Map<string, string>([['IDP_HIDDEN', 'x']]);
+  const events: unknown[] = [];
+  const host: RepositoryHost = {
+    createRepository: () => Promise.reject(new Error('unused')),
+    configureOidc: () => Promise.reject(new Error('unused')),
+    commitFiles: () => Promise.reject(new Error('unused')),
+    ensureEnvironment: () => Promise.reject(new Error('unused')),
+    setVariables: (_r, v) => {
+      for (const [k, val] of Object.entries(v)) variables.set(k, val);
+      return Promise.resolve();
+    },
+    listVariables: () => Promise.resolve([...variables].map(([name, value]) => ({ name, value }))),
+    listSecretNames: () => Promise.resolve([...secrets.keys()]),
+    setSecrets: (_r, s) => {
+      for (const [k, val] of Object.entries(s)) secrets.set(k, val);
+      return Promise.resolve();
+    },
+    deleteVariable: (_r, n) => {
+      variables.delete(n);
+      return Promise.resolve();
+    },
+    deleteSecret: (_r, n) => {
+      secrets.delete(n);
+      return Promise.resolve();
+    },
+  };
+  const store: ConfigStore = {
+    repoOf: (name) => Promise.resolve(name === 'hello' ? 'hello' : null),
+    record: (e) => {
+      events.push(e);
+      return Promise.resolve();
+    },
+  };
+  const fake = createFakeProvider();
+  app = buildApp({
+    logger: createLogger({ name: 'api', level: 'silent' }),
+    version: '0.0.0',
+    checkDatabase: () => Promise.resolve(),
+    auth: {
+      provider: fake.provider,
+      store: createMemoryStore().store,
+      sessionSecret: 'x'.repeat(64),
+      sessionTtlHours: 8,
+      publicUrl: PUBLIC_URL,
+      callbackUrl: `${PUBLIC_URL}/api/auth/github/callback`,
+      org: 'node-idp-apps',
+    },
+    config: { host, store },
+  });
+  return { app, fake, variables, secrets, events };
+}
+
+async function signIn(ctx: ReturnType<typeof setup>, orgRole: 'admin' | 'member') {
+  ctx.fake.willReturn(() =>
+    Promise.resolve({
+      identity: { id: orgRole === 'admin' ? 1 : 2, login: orgRole, name: null },
+      membership: { status: 'member' as const, orgRole },
+      tokenRevoked: true,
+    }),
+  );
+  const start = await ctx.app.inject({ method: 'GET', url: '/auth/github/login' });
+  const state = start.cookies.find((c) => c.name.endsWith('idp_oauth'));
+  if (!state) throw new Error('no state cookie');
+  const res = await ctx.app.inject({
+    method: 'GET',
+    url: `/auth/github/callback?code=c&state=${state.value.split('.')[0] ?? ''}`,
+    cookies: { [state.name]: state.value },
+  });
+  const session = res.cookies.find((c) => c.name.endsWith('idp_session') && c.value !== '');
+  return session ? `${session.name}=${session.value}` : '';
+}
+
+describe('app config routes', () => {
+  it('lists variables with values and secrets by name, hiding platform-managed ones', async () => {
+    const ctx = setup();
+    const cookie = await signIn(ctx, 'member');
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: '/apps/hello/config',
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(appConfigResponse.parse(res.json())).toEqual({
+      variables: [{ name: 'NODE_ENV_NAME', value: 'staging' }],
+      secrets: [],
+    });
+  });
+
+  it('adds variables and secrets, audits names only, and never returns a secret value', async () => {
+    const ctx = setup();
+    const cookie = await signIn(ctx, 'admin');
+    const res = await ctx.app.inject({
+      method: 'PUT',
+      url: '/apps/hello/config',
+      headers: { cookie, ...ORIGIN },
+      payload: { variables: { LOG_LEVEL: 'debug' }, secrets: { DB_PASSWORD: 'p@ss-secret' } },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(ctx.secrets.get('DB_PASSWORD')).toBe('p@ss-secret');
+    expect(ctx.variables.get('LOG_LEVEL')).toBe('debug');
+    expect(res.body).not.toContain('p@ss-secret');
+    expect(JSON.stringify(ctx.events)).not.toContain('p@ss-secret');
+    expect(ctx.events[0]).toMatchObject({
+      action: 'app.config_changed',
+      data: { variables: ['LOG_LEVEL'], secrets: ['DB_PASSWORD'] },
+    });
+    expect(appConfigResponse.parse(res.json()).secrets).toEqual(['DB_PASSWORD']);
+  });
+
+  it('refuses reserved and malformed names, and writes nothing', async () => {
+    const ctx = setup();
+    const cookie = await signIn(ctx, 'admin');
+    for (const payload of [
+      { variables: { IDP_AWS_REGION: 'evil' } },
+      { secrets: { GITHUB_TOKEN: 'x' } },
+      { variables: { 'lower case': 'x' } },
+    ]) {
+      const res = await ctx.app.inject({
+        method: 'PUT',
+        url: '/apps/hello/config',
+        headers: { cookie, ...ORIGIN },
+        payload,
+      });
+      expect(res.statusCode).toBe(400);
+    }
+    expect(ctx.variables.get('IDP_AWS_REGION')).toBe('ap-south-1');
+    expect(ctx.secrets.size).toBe(1);
+    expect(ctx.events).toHaveLength(0);
+  });
+
+  it('is for developers and up; viewers and anonymous callers change nothing', async () => {
+    const ctx = setup();
+    const viewer = await signIn(ctx, 'member');
+    const put = await ctx.app.inject({
+      method: 'PUT',
+      url: '/apps/hello/config',
+      headers: { cookie: viewer, ...ORIGIN },
+      payload: { variables: { A: '1' } },
+    });
+    expect(put.statusCode).toBe(403);
+    const del = await ctx.app.inject({
+      method: 'DELETE',
+      url: '/apps/hello/config/variable/NODE_ENV_NAME',
+      headers: { cookie: viewer, ...ORIGIN },
+    });
+    expect(del.statusCode).toBe(403);
+    const anon = await ctx.app.inject({ method: 'GET', url: '/apps/hello/config' });
+    expect(anon.statusCode).toBe(401);
+    expect(ctx.variables.has('A')).toBe(false);
+    expect(ctx.variables.has('NODE_ENV_NAME')).toBe(true);
+  });
+
+  it('deletes by kind and name; unknown apps are 404', async () => {
+    const ctx = setup();
+    const cookie = await signIn(ctx, 'admin');
+    const del = await ctx.app.inject({
+      method: 'DELETE',
+      url: '/apps/hello/config/variable/NODE_ENV_NAME',
+      headers: { cookie, ...ORIGIN },
+    });
+    expect(del.statusCode).toBe(204);
+    expect(ctx.variables.has('NODE_ENV_NAME')).toBe(false);
+    const missing = await ctx.app.inject({
+      method: 'GET',
+      url: '/apps/nope-app/config',
+      headers: { cookie },
+    });
+    expect(missing.statusCode).toBe(404);
+  });
+});

@@ -6,6 +6,7 @@ import type {
   StackRequest,
 } from '@idp/domain';
 import { createLogger } from '@idp/logger';
+import { configHostStubs } from '../testing/host.ts';
 import { describe, expect, it } from 'vitest';
 import { createApplyService, WORKFLOW_PATH } from './service.ts';
 import type { ApplyStore, ApplyTarget } from './store.ts';
@@ -74,6 +75,13 @@ function setup(opts: { target?: ApplyTarget | null; failStack?: string } = {}) {
       calls.push('env');
       return Promise.resolve();
     },
+    ...configHostStubs,
+    listVariables: () =>
+      Promise.resolve([
+        { name: 'IDP_AWS_REGION', value: 'ap-south-1' },
+        { name: 'LOG_LEVEL', value: 'debug' },
+      ]),
+    listSecretNames: () => Promise.resolve(['DB_PASSWORD', 'IDP_X']),
     setVariables: (_repo, v) => {
       calls.push('vars');
       variables.push({ ...v });
@@ -132,6 +140,10 @@ describe('apply service', () => {
     const text = new TextDecoder().decode(commit?.files.get(WORKFLOW_PATH));
     expect(text.indexOf('environment: dev')).toBeGreaterThan(-1);
     expect(text.indexOf('environment: dev')).toBeLessThan(text.indexOf('environment: prod'));
+    // User-added variables and secrets reach the build job by name only; platform ones don't.
+    expect(text).toContain('DB_PASSWORD: ${{ secrets.DB_PASSWORD }}');
+    expect(text).toContain('LOG_LEVEL: ${{ vars.LOG_LEVEL }}');
+    expect(text).not.toMatch(/IDP_X|debug/);
     expect(t.service.get('hello', 'prod')).toMatchObject({ state: 'succeeded' });
     expect(t.events).toEqual(['app.apply_started', 'app.apply_succeeded']);
   });

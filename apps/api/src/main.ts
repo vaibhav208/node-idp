@@ -37,6 +37,7 @@ import { createTerraformRunner } from '@idp/provider-terraform';
 import { startTelemetry } from '@idp/telemetry';
 import packageJson from '../package.json' with { type: 'json' };
 import { buildApp } from './app.ts';
+import { createPrismaConfigStore } from './config/prisma-store.ts';
 import { createApplyService } from './apply/service.ts';
 import { createPrismaApplyStore } from './apply/prisma-store.ts';
 import { createPrismaAppStore } from './apps/prisma-store.ts';
@@ -193,6 +194,7 @@ async function main(): Promise<void> {
     ...(apps ? { apps } : {}),
     ...(deploy ? { deploy } : {}),
     ...(servers ? { servers } : {}),
+    ...(apps ? { config: { host: apps.host, store: createPrismaConfigStore(prisma) } } : {}),
     ...(apply ? { apply } : {}),
     checkDatabase: async () => {
       await prisma.$queryRaw`SELECT 1`;

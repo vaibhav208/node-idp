@@ -20,6 +20,11 @@ export interface WorkflowInput {
   readonly platformRepo: string;
   /** Release tag of the modules, e.g. modules-v0.2.0. */
   readonly modulesRef: string;
+  /**
+   * Repo variables and secrets the user added; the build job gets each as an
+   * environment variable of the same name. Only names appear here, never values.
+   */
+  readonly buildEnv?: readonly { readonly name: string; readonly kind: 'variable' | 'secret' }[];
 }
 
 const PATTERNS = {
@@ -28,6 +33,7 @@ const PATTERNS = {
   server: /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/,
   platformRepo: /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/,
   modulesRef: /^modules-v\d+\.\d+\.\d+$/,
+  envName: /^[A-Z][A-Z0-9_]{0,63}$/,
 } as const;
 
 /** Every problem with the values that end up in the workflow, without echoing them. */
@@ -37,6 +43,13 @@ export function workflowInputProblems(input: WorkflowInput): string[] {
   if (!PATTERNS.app.test(input.app)) bad('app');
   if (!PATTERNS.platformRepo.test(input.platformRepo)) bad('platformRepo');
   if (!PATTERNS.modulesRef.test(input.modulesRef)) bad('modulesRef');
+  const names = new Set<string>();
+  for (const [i, e] of (input.buildEnv ?? []).entries()) {
+    const reserved = e.name.startsWith('GITHUB_') || e.name.startsWith('IDP_');
+    if (!PATTERNS.envName.test(e.name) || reserved) bad(`buildEnv[${String(i)}].name`);
+    if (names.has(e.name)) problems.push(`buildEnv[${String(i)}].name is used twice`);
+    names.add(e.name);
+  }
   if (input.targets.length === 0) problems.push('at least one deploy target is needed');
   const seen = new Set<string>();
   for (const [i, t] of input.targets.entries()) {
@@ -75,11 +88,19 @@ export function generateWorkflow(input: WorkflowInput): string {
     return entry;
   });
 
+  // Values stay in GitHub: the workflow only refers to them by name.
+  const buildEnv = Object.fromEntries(
+    (input.buildEnv ?? []).map((e) => [
+      e.name,
+      e.kind === 'secret' ? `\${{ secrets.${e.name} }}` : `\${{ vars.${e.name} }}`,
+    ]),
+  );
   const jobs: Record<string, unknown> = {
     build: {
       'runs-on': 'ubuntu-24.04',
       'timeout-minutes': 10,
       permissions: { contents: 'read' },
+      ...(Object.keys(buildEnv).length > 0 ? { env: buildEnv } : {}),
       steps: buildSteps,
     },
   };

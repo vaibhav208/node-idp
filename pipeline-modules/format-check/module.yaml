@@ -1,0 +1,11 @@
+id: format-check
+name: Format check
+description: Runs the app's format-check script (default format:check) when it exists; fails if the code is not formatted.
+stage: quality
+requires: [install-deps]
+params:
+  script:
+    type: string
+    description: npm script that checks formatting
+    default: 'format:check'
+    pattern: '^[a-z][a-z0-9:_-]{0,39}$'

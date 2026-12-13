@@ -301,11 +301,17 @@ describe('preview and module list', () => {
     });
     const { modules } = moduleListResponse.parse(res.json());
     expect(modules.map((m) => m.id).sort()).toEqual([
+      'audit',
       'build',
+      'check-start-script',
+      'format-check',
       'install-deps',
       'lint',
+      'prune-dev-deps',
       'setup-node',
+      'smoke-test',
       'test',
+      'typecheck',
       'upload-artifact',
     ]);
     expect(modules.find((m) => m.id === 'setup-node')?.params['node-version']).toMatchObject({

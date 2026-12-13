@@ -185,6 +185,26 @@ describe('generateWorkflow', () => {
     expect(workflowInputProblems(twice).join()).toContain('used twice');
   });
 
+  it('gives the build job user variables and secrets by name, and refuses reserved or odd names', () => {
+    const base = input;
+    const withEnv = {
+      ...base,
+      buildEnv: [
+        { name: 'LOG_LEVEL', kind: 'variable' as const },
+        { name: 'API_KEY', kind: 'secret' as const },
+      ],
+    };
+    const text = generateWorkflow(withEnv);
+    expect(text).toContain('LOG_LEVEL: ${{ vars.LOG_LEVEL }}');
+    expect(text).toContain('API_KEY: ${{ secrets.API_KEY }}');
+    expect(generateWorkflow(base)).not.toContain('env:');
+    for (const name of ['IDP_X', 'GITHUB_TOKEN', 'lower', 'A}} injected']) {
+      const bad = { ...base, buildEnv: [{ name, kind: 'secret' as const }] };
+      expect(workflowInputProblems(bad).join()).toContain('buildEnv[0].name');
+      expect(() => generateWorkflow(bad)).toThrow(/invalid workflow input/);
+    }
+  });
+
   it('maps environment names to variable names', () => {
     expect(roleVariable('dev-eu')).toBe('IDP_DEPLOY_ROLE_ARN_DEV_EU');
   });

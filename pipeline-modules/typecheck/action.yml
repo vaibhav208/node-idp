@@ -1,0 +1,15 @@
+name: Type check
+description: IDP module typecheck
+runs:
+  using: composite
+  steps:
+    - name: Type check
+      shell: bash
+      run: |
+        if node -e 'process.exit(require("./package.json").scripts?.typecheck ? 0 : 1)'; then
+          npm run typecheck
+        elif [ -f tsconfig.json ] && [ -x node_modules/.bin/tsc ]; then
+          node_modules/.bin/tsc --noEmit
+        else
+          echo "no typecheck script and no TypeScript setup, skipping"
+        fi

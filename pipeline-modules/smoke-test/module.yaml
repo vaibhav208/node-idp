@@ -1,0 +1,17 @@
+id: smoke-test
+name: Smoke test
+description: Starts the built app with npm start on a test port and checks that a path answers with a success status. Place it after the build.
+stage: build
+requires: [install-deps]
+params:
+  path:
+    type: string
+    description: Path that must answer with a 2xx status
+    default: /
+    pattern: '^/[A-Za-z0-9._/-]{0,60}$'
+  timeout-seconds:
+    type: number
+    description: How long to wait for the app to answer
+    default: 30
+    min: 5
+    max: 120

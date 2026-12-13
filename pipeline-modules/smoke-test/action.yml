@@ -1,0 +1,36 @@
+name: Smoke test
+description: IDP module smoke-test
+inputs:
+  path:
+    description: Path that must answer with a 2xx status
+    default: /
+  timeout-seconds:
+    description: How long to wait for the app to answer
+    default: '30'
+runs:
+  using: composite
+  steps:
+    - name: Start the app and call it
+      shell: bash
+      env:
+        SMOKE_PATH: ${{ inputs.path }}
+        SMOKE_TIMEOUT: ${{ inputs.timeout-seconds }}
+      run: |
+        case "$SMOKE_TIMEOUT" in ''|*[!0-9]*) echo "invalid timeout"; exit 1 ;; esac
+        export PORT=3999
+        npm start > "$RUNNER_TEMP/smoke.log" 2>&1 &
+        pid=$!
+        ok=""
+        for _ in $(seq 1 "$SMOKE_TIMEOUT"); do
+          if curl -fsS -o /dev/null "http://127.0.0.1:$PORT$SMOKE_PATH"; then ok=1; break; fi
+          kill -0 "$pid" 2>/dev/null || break
+          sleep 1
+        done
+        pkill -P "$pid" 2>/dev/null || true
+        kill "$pid" 2>/dev/null || true
+        if [ -z "$ok" ]; then
+          echo "the app did not answer 2xx on $SMOKE_PATH; its output:"
+          tail -n 50 "$RUNNER_TEMP/smoke.log"
+          exit 1
+        fi
+        echo "smoke test passed"

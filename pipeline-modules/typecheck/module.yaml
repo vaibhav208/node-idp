@@ -1,0 +1,5 @@
+id: typecheck
+name: Type check
+description: Runs npm run typecheck when the app defines it, otherwise tsc --noEmit when the app has a tsconfig.json and TypeScript installed.
+stage: quality
+requires: [install-deps]

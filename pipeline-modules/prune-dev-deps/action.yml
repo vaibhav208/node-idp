@@ -1,0 +1,10 @@
+name: Remove dev dependencies
+description: IDP module prune-dev-deps
+runs:
+  using: composite
+  steps:
+    - name: npm prune
+      shell: bash
+      run: |
+        if [ ! -d node_modules ]; then echo "no node_modules, nothing to prune"; exit 0; fi
+        npm prune --omit=dev

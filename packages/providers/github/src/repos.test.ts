@@ -1,5 +1,6 @@
 import { generateKeyPairSync, createVerify } from 'node:crypto';
 import { RepositoryHostError } from '@idp/domain';
+import sodium from 'libsodium-wrappers';
 import { describe, expect, it } from 'vitest';
 import { createGitHubAppAuth, signAppJwt } from './app-auth.ts';
 import { createGitHubRepositories } from './repos.ts';
@@ -254,6 +255,63 @@ describe('repo settings', () => {
     const { host, calls } = make(() => ({ json: {} }));
     expect((await reasonOf(host.setVariables('hello', { 'a b': '1' })))?.reason).toBe('upstream');
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('secrets and variable lists', () => {
+  it('encrypts a secret to the repo key (a sealed box only the key holder opens), never sending the value', async () => {
+    await sodium.ready;
+    const pair = sodium.crypto_box_keypair();
+    const { host, calls } = make((c) =>
+      c.method === 'GET'
+        ? {
+            json: {
+              key_id: 'k1',
+              key: sodium.to_base64(pair.publicKey, sodium.base64_variants.ORIGINAL),
+            },
+          }
+        : { status: 201, json: {} },
+    );
+    await host.setSecrets('hello', { API_TOKEN: 'super-secret-value' });
+    const put = calls.find((c) => c.method === 'PUT');
+    expect(put?.path).toMatch(/actions\/secrets\/API_TOKEN$/);
+    const body = put?.body as { encrypted_value: string; key_id: string };
+    expect(body.key_id).toBe('k1');
+    expect(JSON.stringify(calls)).not.toContain('super-secret-value');
+    const opened = sodium.crypto_box_seal_open(
+      sodium.from_base64(body.encrypted_value, sodium.base64_variants.ORIGINAL),
+      pair.publicKey,
+      pair.privateKey,
+    );
+    expect(sodium.to_string(opened)).toBe('super-secret-value');
+  });
+
+  it('rejects bad secret names before any call', async () => {
+    const { host, calls } = make(() => ({ json: {} }));
+    expect((await reasonOf(host.setSecrets('hello', { 'bad name': 'x' })))?.reason).toBe(
+      'upstream',
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  it('lists variables with values and secrets by name only', async () => {
+    const { host } = make((c) =>
+      c.path.includes('/variables')
+        ? { json: { total_count: 1, variables: [{ name: 'A', value: '1', extra: true }] } }
+        : { json: { total_count: 1, secrets: [{ name: 'S', created_at: 'x' }] } },
+    );
+    expect(await host.listVariables('hello')).toEqual([{ name: 'A', value: '1' }]);
+    expect(await host.listSecretNames('hello')).toEqual(['S']);
+  });
+
+  it('deletes by name', async () => {
+    const { host, calls } = make(() => ({ status: 204 }));
+    await host.deleteVariable('hello', 'A');
+    await host.deleteSecret('hello', 'S');
+    expect(calls.map((c) => `${c.method} ${c.path.split('/').slice(-2).join('/')}`)).toEqual([
+      'DELETE variables/A',
+      'DELETE secrets/S',
+    ]);
   });
 });
 
