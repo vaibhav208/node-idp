@@ -6,6 +6,30 @@ export function createPrismaAppStore(prisma: PrismaClient): AppStore {
     async exists(name) {
       return (await prisma.application.count({ where: { name } })) > 0;
     },
+    async list() {
+      const rows = await prisma.application.findMany({
+        orderBy: { createdAt: 'desc' },
+        select: {
+          name: true,
+          createdAt: true,
+          repository: { select: { githubOwner: true, githubRepo: true } },
+          environments: { select: { name: true }, orderBy: { name: 'asc' } },
+        },
+      });
+      return rows.flatMap((row) =>
+        row.repository
+          ? [
+              {
+                name: row.name,
+                githubOwner: row.repository.githubOwner,
+                githubRepo: row.repository.githubRepo,
+                createdAt: row.createdAt,
+                environments: row.environments.map((e) => e.name),
+              },
+            ]
+          : [],
+      );
+    },
     async create(app) {
       try {
         return await prisma.$transaction(async (tx) => {

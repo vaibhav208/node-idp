@@ -1,4 +1,4 @@
-import { errorResponse, createAppResponse } from '@idp/contracts';
+import { appListResponse, createAppResponse, errorResponse } from '@idp/contracts';
 import { RepositoryHostError } from '@idp/domain';
 import type { CommitFilesRequest, RepositoryHost } from '@idp/domain';
 import { createLogger } from '@idp/logger';
@@ -53,6 +53,16 @@ function setup(overrides: Partial<RepositoryHost> = {}, existing: string[] = [])
   };
   const store: AppStore = {
     exists: (name) => Promise.resolve(existing.includes(name)),
+    list: () =>
+      Promise.resolve(
+        existing.map((name) => ({
+          name,
+          githubOwner: 'node-idp-apps',
+          githubRepo: name,
+          createdAt: new Date('2026-12-13T10:00:00Z'),
+          environments: ['dev'],
+        })),
+      ),
     create: (a) => {
       created.push(a);
       return Promise.resolve({ id: '0195f3a0-0000-7000-8000-000000000001' });
@@ -193,5 +203,29 @@ describe('POST /apps', () => {
     expect(res.statusCode).toBe(502);
     expect(res.body).not.toContain('secret-detail');
     expect(ctx.created).toHaveLength(0);
+  });
+});
+
+describe('GET /apps', () => {
+  it('lists apps for any signed-in user and refuses anonymous requests', async () => {
+    const ctx = setup({}, ['alpha', 'beta']);
+    expect((await ctx.app.inject({ method: 'GET', url: '/apps' })).statusCode).toBe(401);
+    const viewer = await signIn(ctx, 'dev', 'member');
+    const res = await ctx.app.inject({ method: 'GET', url: '/apps', headers: { cookie: viewer } });
+    expect(res.statusCode).toBe(200);
+    expect(appListResponse.parse(res.json()).apps).toEqual([
+      {
+        name: 'alpha',
+        repositoryUrl: 'https://github.com/node-idp-apps/alpha',
+        createdAt: '2026-12-13T10:00:00.000Z',
+        environments: ['dev'],
+      },
+      {
+        name: 'beta',
+        repositoryUrl: 'https://github.com/node-idp-apps/beta',
+        createdAt: '2026-12-13T10:00:00.000Z',
+        environments: ['dev'],
+      },
+    ]);
   });
 });

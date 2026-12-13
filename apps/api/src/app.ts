@@ -28,7 +28,7 @@ export interface AppOptions {
   /** OpenTelemetry meter; request metrics are recorded when set. */
   readonly meter?: Meter;
   /** Creating apps from ZIP uploads. */
-  readonly apps?: Omit<AppRoutesOptions, 'requireDeveloper'>;
+  readonly apps?: Omit<AppRoutesOptions, 'requireDeveloper' | 'requireViewer'>;
   /** Deploy settings per environment (needs the pipeline catalogue). */
   readonly deploy?: Omit<DeployRoutesOptions, 'requireDeveloper' | 'requireViewer'>;
 }
@@ -117,7 +117,11 @@ export function buildApp(options: AppOptions) {
   }
   if (options.apps) {
     void app.register(
-      createAppRoutes({ ...options.apps, requireDeveloper: auth.requireRole('developer') }),
+      createAppRoutes({
+        ...options.apps,
+        requireDeveloper: auth.requireRole('developer'),
+        requireViewer: auth.requireRole('viewer'),
+      }),
     );
   }
 

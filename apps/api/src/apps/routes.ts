@@ -1,4 +1,4 @@
-import { createAppQuery, createAppResponse } from '@idp/contracts';
+import { appListResponse, createAppQuery, createAppResponse } from '@idp/contracts';
 import type { RepositoryHost } from '@idp/domain';
 import { RepositoryHostError } from '@idp/domain';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
@@ -15,6 +15,7 @@ export interface AppRoutesOptions {
   /** Largest accepted ZIP (compressed). */
   readonly maxZipBytes: number;
   readonly requireDeveloper: preHandlerAsyncHookHandler;
+  readonly requireViewer: preHandlerAsyncHookHandler;
 }
 
 /** `POST /apps`: ZIP in, new GitHub repo with the code out. */
@@ -33,6 +34,19 @@ export function createAppRoutes(options: AppRoutesOptions) {
       },
     );
     const api = app.withTypeProvider<ZodTypeProvider>();
+
+    api.get(
+      '/apps',
+      { schema: { response: { 200: appListResponse } }, preHandler: options.requireViewer },
+      async () => ({
+        apps: (await options.store.list()).map((a) => ({
+          name: a.name,
+          repositoryUrl: `https://github.com/${a.githubOwner}/${a.githubRepo}`,
+          createdAt: a.createdAt.toISOString(),
+          environments: [...a.environments],
+        })),
+      }),
+    );
 
     api.post(
       '/apps',

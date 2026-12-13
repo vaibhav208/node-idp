@@ -18,8 +18,8 @@ export type {
   User,
   UserListResponse,
 } from './auth.ts';
-export { appName, createAppQuery, createAppResponse } from './apps.ts';
-export type { CreateAppResponse } from './apps.ts';
+export { appListResponse, appName, appSummary, createAppQuery, createAppResponse } from './apps.ts';
+export type { AppSummary, CreateAppResponse } from './apps.ts';
 export {
   environmentName,
   environmentParams,

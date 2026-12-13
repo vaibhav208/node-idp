@@ -72,4 +72,17 @@ describe('createPrismaAppStore', () => {
   it('does not swallow other database errors (the name CHECK)', async () => {
     await expect(store.create(app('Bad_Name'))).rejects.toThrow();
   });
+
+  it('lists apps newest first with their environments', async () => {
+    await store.create(app('list-older'));
+    await store.create(app('list-newer'));
+    const names = (await store.list()).map((a) => a.name);
+    expect(names.indexOf('list-newer')).toBeLessThan(names.indexOf('list-older'));
+    const found = (await store.list()).find((a) => a.name === 'list-newer');
+    expect(found).toMatchObject({
+      githubOwner: 'node-idp-apps',
+      githubRepo: 'list-newer',
+      environments: [],
+    });
+  });
 });

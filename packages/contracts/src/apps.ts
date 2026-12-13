@@ -15,3 +15,12 @@ export const createAppResponse = z.object({
   skipped: z.array(z.string()),
 });
 export type CreateAppResponse = z.infer<typeof createAppResponse>;
+
+export const appSummary = z.object({
+  name: appName,
+  repositoryUrl: z.url(),
+  createdAt: z.iso.datetime(),
+  environments: z.array(z.string()),
+});
+export const appListResponse = z.object({ apps: z.array(appSummary) });
+export type AppSummary = z.infer<typeof appSummary>;

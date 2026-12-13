@@ -236,3 +236,106 @@ describe('formatUptime', () => {
     expect(formatUptime(seconds)).toBe(text);
   });
 });
+
+describe('apps', () => {
+  const APP = {
+    name: 'hello',
+    repositoryUrl: 'https://github.com/node-idp-apps/hello',
+    createdAt: '2026-12-13T09:00:00.000Z',
+    environments: ['dev'],
+  };
+
+  it('lists apps with a repository link and environments, or an empty state', async () => {
+    stubApi(ADMIN, { 'GET /api/apps': () => json(200, { apps: [APP] }) });
+    renderAt('/apps');
+    expect(await screen.findByText('hello')).toBeDefined();
+    const link = screen.getByRole('link', { name: 'Open on GitHub' });
+    expect(link.getAttribute('href')).toBe(APP.repositoryUrl);
+    expect(link.getAttribute('rel')).toContain('noopener');
+    expect(screen.getByText('dev')).toBeDefined();
+    cleanup();
+
+    stubApi(ADMIN, { 'GET /api/apps': () => json(200, { apps: [] }) });
+    renderAt('/apps');
+    expect(await screen.findByText('No apps yet.')).toBeDefined();
+  });
+
+  it('keeps viewers out of the upload page', async () => {
+    stubApi(VIEWER);
+    renderAt('/apps/new');
+    expect(await screen.findByRole('heading', { name: 'Not allowed' })).toBeDefined();
+  });
+
+  async function openUpload(routes: Record<string, Handler> = {}) {
+    const stub = stubApi(ADMIN, routes);
+    renderAt('/apps/new');
+    await screen.findByRole('heading', { level: 1, name: 'New app' });
+    return stub;
+  }
+  const fill = (name: string, file?: File) => {
+    fireEvent.change(screen.getByPlaceholderText('my-app'), { target: { value: name } });
+    if (file) {
+      fireEvent.change(screen.getByLabelText(/App ZIP/), {
+        target: { files: [file] },
+      });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Create repository' }));
+  };
+  const zip = new File([new Uint8Array([80, 75, 3, 4])], 'app.zip', { type: 'application/zip' });
+
+  it('rejects a bad name or a missing file before calling the API', async () => {
+    const { calls } = await openUpload();
+    fill('Bad_Name', zip);
+    expect((await screen.findByRole('alert')).textContent).toContain('Name:');
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    cleanup();
+
+    const second = await openUpload();
+    fill('good-name');
+    expect((await screen.findByRole('alert')).textContent).toContain('Choose the ZIP');
+    expect(second.calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('uploads the ZIP as application/zip and shows the new repository', async () => {
+    let seen: { type: string | null; size: number } | undefined;
+    await openUpload({
+      'POST /api/apps?name=my-app': (init) => {
+        seen = {
+          type: new Headers(init?.headers).get('content-type'),
+          size: init?.body instanceof Blob ? init.body.size : -1,
+        };
+        return json(201, {
+          id: '01937a4e-0000-7000-8000-000000000009',
+          name: 'my-app',
+          repositoryUrl: 'https://github.com/node-idp-apps/my-app',
+          fileCount: 7,
+          skipped: ['.github/workflows/x.yml'],
+        });
+      },
+    });
+    fill('my-app', zip);
+    expect(await screen.findByRole('status')).toBeDefined();
+    expect(seen).toEqual({ type: 'application/zip', size: 4 });
+    expect(
+      screen.getByRole('link', { name: 'Open the repository on GitHub' }).getAttribute('href'),
+    ).toBe('https://github.com/node-idp-apps/my-app');
+    expect(screen.getByText(/Left out on purpose: 1 entries/)).toBeDefined();
+  });
+
+  it('shows the server message when the API refuses (name taken)', async () => {
+    await openUpload({
+      'POST /api/apps?name=taken': () =>
+        json(409, {
+          error: {
+            code: 'CONFLICT',
+            message: 'An app with this name already exists',
+            requestId: 'r',
+          },
+        }),
+    });
+    fill('taken', zip);
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'An app with this name already exists',
+    );
+  });
+});

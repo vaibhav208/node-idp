@@ -19,7 +19,14 @@ export function App() {
           <Route element={<Shell />}>
             <Route index element={<DashboardPage />} />
             <Route path="apps" element={<AppsPage />} />
-            <Route path="apps/new" element={<NewAppPage />} />
+            <Route
+              path="apps/new"
+              element={
+                <RequireRole role="developer">
+                  <NewAppPage />
+                </RequireRole>
+              }
+            />
             <Route path="servers" element={<ServersPage />} />
             <Route
               path="users"

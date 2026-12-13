@@ -2,6 +2,8 @@
 // schemas in @idp/contracts, so a contract change shows up as a type error
 // here and a mismatch at runtime becomes a clear ApiError, never bad data.
 import {
+  appListResponse,
+  createAppResponse,
   errorResponse,
   healthResponse,
   meResponse,
@@ -10,6 +12,8 @@ import {
   userListResponse,
 } from '@idp/contracts';
 import type {
+  AppSummary,
+  CreateAppResponse,
   HealthResponse,
   ReadinessResponse,
   Role,
@@ -42,8 +46,10 @@ interface Parser<T> {
 }
 
 interface RequestOptions<T> {
-  readonly method?: 'GET' | 'POST' | 'PATCH';
+  readonly method?: 'GET' | 'POST' | 'PATCH' | 'PUT';
   readonly body?: unknown;
+  /** A file or bytes sent as is, with its own content type (instead of JSON). */
+  readonly raw?: { readonly data: Blob; readonly contentType: string };
   /** Parses the body of an OK answer; omit for answers without a body (204). */
   readonly parser?: Parser<T>;
   readonly okStatuses?: readonly number[];
@@ -52,16 +58,21 @@ interface RequestOptions<T> {
 
 /** One API call. Same-origin, so the browser sends the session cookie (and Origin) itself. */
 async function request<T>(path: string, options: RequestOptions<T> = {}): Promise<T> {
-  const { method = 'GET', body: payload, parser, okStatuses = [200], signal } = options;
+  const { method = 'GET', body: payload, raw, parser, okStatuses = [200], signal } = options;
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
       method,
       headers: {
         accept: 'application/json',
+        ...(raw ? { 'content-type': raw.contentType } : {}),
         ...(payload === undefined ? {} : { 'content-type': 'application/json' }),
       },
-      ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+      ...(raw
+        ? { body: raw.data }
+        : payload === undefined
+          ? {}
+          : { body: JSON.stringify(payload) }),
       signal: signal ?? null,
     });
   } catch (error) {
@@ -130,5 +141,20 @@ export function updateUserRole(id: string, role: Role): Promise<User> {
     method: 'PATCH',
     body: { role },
     parser: userSchema,
+  });
+}
+
+/** GET /apps. */
+export function listApps(signal?: AbortSignal): Promise<AppSummary[]> {
+  return request('/apps', { parser: appListResponse, signal }).then((r) => r.apps);
+}
+
+/** POST /apps?name=: the app's ZIP becomes a new GitHub repo. */
+export function createApp(name: string, zip: File): Promise<CreateAppResponse> {
+  return request(`/apps?name=${encodeURIComponent(name)}`, {
+    method: 'POST',
+    raw: { data: zip, contentType: 'application/zip' },
+    parser: createAppResponse,
+    okStatuses: [201],
   });
 }
