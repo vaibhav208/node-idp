@@ -1,5 +1,10 @@
 # @idp/provider-github
 
-GitHub App: create repos, push code, set the repo OIDC subject template, push workflows, trigger runs.
+GitHub adapters for the ports in `@idp/domain`.
 
-**Status:** placeholder (filled in Phase 2). See `docs/ARCHITECTURE.md`.
+- `createGitHubOAuth`: sign-in (`IdentityProvider`, M1.5).
+- `createGitHubAppAuth` + `createGitHubRepositories`: `RepositoryHost` (Phase 2). Creates a public repo in the app org with an initial commit, replaces the branch content in one commit through the git data API (blobs, one tree without a base, a commit, a non-forced ref update), sets the OIDC subject template (`use_default=false`; `repo`, `context`, `job_workflow_ref`), creates environments, and creates or updates repo variables.
+- Authentication is a **GitHub App installation token**: the app's RS256 JWT (private key stays in memory, never logged) is exchanged for a one-hour token that is cached and refreshed a minute early.
+- Errors are `RepositoryHostError` with a reason (`already_exists`, `not_found`, `forbidden`, `rate_limited`, `upstream`); messages carry the HTTP status only, never tokens or bodies. Names are validated before any request.
+
+**Tested with a fake GitHub only.** A real run needs the GitHub App to be registered once by the owner (see `docs/ARCHITECTURE.md`, Phase 2).

@@ -8,3 +8,12 @@ export type {
   IdentityProvider,
   OrgMembership,
 } from './identity.ts';
+export { RepositoryHostError } from './repository.ts';
+export type {
+  CommitFilesRequest,
+  CommitInfo,
+  CreateRepositoryRequest,
+  RepositoryErrorReason,
+  RepositoryHost,
+  RepositoryInfo,
+} from './repository.ts';
