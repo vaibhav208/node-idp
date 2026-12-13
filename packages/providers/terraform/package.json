@@ -1,0 +1,27 @@
+{
+  "name": "@idp/provider-terraform",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runs the per-server Terraform stacks through scripts/tf.sh (InfrastructureRunner)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@idp/domain": "workspace:*",
+    "@idp/logger": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@idp/tooling": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

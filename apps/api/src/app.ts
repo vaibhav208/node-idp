@@ -9,6 +9,8 @@ import Fastify, { LogController } from 'fastify';
 import { createAppRoutes } from './apps/routes.ts';
 import type { AppRoutesOptions } from './apps/routes.ts';
 import { createAuth } from './auth/routes.ts';
+import { createServerRoutes } from './servers/routes.ts';
+import type { ServerRoutesOptions } from './servers/routes.ts';
 import { createDeployRoutes } from './deploy/routes.ts';
 import type { DeployRoutesOptions } from './deploy/routes.ts';
 import type { AuthOptions } from './auth/routes.ts';
@@ -29,6 +31,8 @@ export interface AppOptions {
   readonly meter?: Meter;
   /** Creating apps from ZIP uploads. */
   readonly apps?: Omit<AppRoutesOptions, 'requireDeveloper' | 'requireViewer'>;
+  /** Creating and deleting servers (admins). */
+  readonly servers?: Omit<ServerRoutesOptions, 'requireAdmin'>;
   /** Deploy settings per environment (needs the pipeline catalogue). */
   readonly deploy?: Omit<DeployRoutesOptions, 'requireDeveloper' | 'requireViewer'>;
 }
@@ -106,6 +110,11 @@ export function buildApp(options: AppOptions) {
   app.addHook('onRequest', auth.sameOriginOnly);
   void app.register(fastifyCookie, { secret: auth.cookieSecret });
   void app.register(auth.plugin);
+  if (options.servers) {
+    void app.register(
+      createServerRoutes({ ...options.servers, requireAdmin: auth.requireRole('admin') }),
+    );
+  }
   if (options.deploy) {
     void app.register(
       createDeployRoutes({

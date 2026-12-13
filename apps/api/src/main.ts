@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   apiEnv,
   appEnv,
+  awsEnv,
   ConfigError,
   databaseEnv,
   deployEnv,
@@ -12,6 +13,7 @@ import {
   githubOAuthEnv,
   isApiKey,
   isAppKey,
+  isAwsKey,
   isGitHubAppKey,
   isDatabaseKey,
   isDeployKey,
@@ -31,10 +33,13 @@ import {
   createGitHubOAuth,
   createGitHubRepositories,
 } from '@idp/provider-github';
+import { createTerraformRunner } from '@idp/provider-terraform';
 import { startTelemetry } from '@idp/telemetry';
 import packageJson from '../package.json' with { type: 'json' };
 import { buildApp } from './app.ts';
 import { createPrismaAppStore } from './apps/prisma-store.ts';
+import { createServerService } from './servers/service.ts';
+import { createPrismaServerStore } from './servers/prisma-store.ts';
 import { createPrismaDeployStore } from './deploy/prisma-store.ts';
 import { createPrismaAuthStore } from './auth/prisma-store.ts';
 
@@ -53,6 +58,7 @@ const needed = (key: string): boolean =>
   isSessionKey(key) ||
   isGitHubAppKey(key) ||
   isDeployKey(key) ||
+  isAwsKey(key) ||
   isTelemetryKey(key);
 
 function readConfig() {
@@ -68,6 +74,7 @@ function readConfig() {
       telemetry: telemetryEnv,
       ghApp: githubAppEnv,
       deploy: deployEnv,
+      aws: awsEnv,
     },
     { ...readEnvFile(ENV_FILE, needed), ...fromShell },
   );
@@ -139,12 +146,31 @@ async function main(): Promise<void> {
   } else {
     logger.warn('GITHUB_PLATFORM_REPO or MODULES_REF not set: saving deploy settings is disabled');
   }
+  // Server management needs the AWS account and region (the AWS keys themselves stay with tf.sh).
+  let servers;
+  const { AWS_ACCOUNT_ID: awsAccountId, AWS_REGION: awsRegion } = config.aws;
+  if (awsAccountId !== undefined && awsRegion !== undefined) {
+    const store = createPrismaServerStore(prisma, { awsAccountId, region: awsRegion });
+    const interrupted = await store.failInterrupted();
+    if (interrupted > 0) logger.warn({ interrupted }, 'marked interrupted server work as failed');
+    servers = {
+      store,
+      service: createServerService({
+        store,
+        runner: createTerraformRunner({ repoRoot: REPO_ROOT, logger }),
+        logger,
+      }),
+    };
+  } else {
+    logger.warn('AWS_ACCOUNT_ID or AWS_REGION not set: creating servers is disabled');
+  }
   const app = buildApp({
     logger,
     version: packageJson.version,
     meter: telemetry.meter,
     ...(apps ? { apps } : {}),
     ...(deploy ? { deploy } : {}),
+    ...(servers ? { servers } : {}),
     checkDatabase: async () => {
       await prisma.$queryRaw`SELECT 1`;
     },

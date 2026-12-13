@@ -91,3 +91,14 @@ export const serverSummary = z.object({
 });
 export const serverListResponse = z.object({ servers: z.array(serverSummary) });
 export type ServerSummary = z.infer<typeof serverSummary>;
+
+/** Instance types the platform offers (Free Plan accounts only allow some). */
+export const INSTANCE_TYPES = ['t3.micro', 't3.small', 't4g.micro', 't4g.small'] as const;
+
+/** `POST /servers`: create a server (Terraform runs in the background; poll `GET /servers`). */
+export const createServerRequest = z.object({
+  name: serverName.min(3).max(40),
+  placement: z.enum(['private_alb', 'public_ip']).default('private_alb'),
+  instanceType: z.enum(INSTANCE_TYPES).default('t3.micro'),
+});
+export const serverNameParams = z.object({ name: serverName });

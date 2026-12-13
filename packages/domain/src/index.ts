@@ -17,3 +17,11 @@ export type {
   RepositoryHost,
   RepositoryInfo,
 } from './repository.ts';
+export { InfrastructureError, STACKS } from './infrastructure.ts';
+export type {
+  InfrastructureErrorReason,
+  InfrastructureRunner,
+  Stack,
+  StackOutputs,
+  StackRequest,
+} from './infrastructure.ts';

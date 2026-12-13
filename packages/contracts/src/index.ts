@@ -25,6 +25,8 @@ export {
   environmentParams,
   environmentResponse,
   environmentSpec,
+  createServerRequest,
+  INSTANCE_TYPES,
   moduleInfo,
   moduleListResponse,
   pipelineItem,
@@ -32,6 +34,7 @@ export {
   saveEnvironmentRequest,
   serverListResponse,
   serverName,
+  serverNameParams,
   serverSummary,
 } from './deploy.ts';
 export type {

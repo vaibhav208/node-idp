@@ -87,6 +87,18 @@ export const deployEnv = z.object({
     .optional(),
 });
 
+/** The AWS account and region the platform manages (needed to create servers). */
+export const awsEnv = z.object({
+  AWS_ACCOUNT_ID: z
+    .string()
+    .regex(/^\d{12}$/)
+    .optional(),
+  AWS_REGION: z
+    .string()
+    .regex(/^[a-z]{2}-[a-z]+-\d$/)
+    .optional(),
+});
+
 export type AppEnv = z.output<typeof appEnv>;
 export type DatabaseEnv = z.output<typeof databaseEnv>;
 export type ApiEnv = z.output<typeof apiEnv>;
@@ -94,6 +106,7 @@ export type GitHubOAuthEnv = z.output<typeof githubOAuthEnv>;
 export type SessionEnv = z.output<typeof sessionEnv>;
 export type GitHubAppEnv = z.output<typeof githubAppEnv>;
 export type DeployEnv = z.output<typeof deployEnv>;
+export type AwsEnv = z.output<typeof awsEnv>;
 export type WorkerEnv = z.output<typeof workerEnv>;
 export type TelemetryEnv = z.output<typeof telemetryEnv>;
 
@@ -107,3 +120,4 @@ export const isWorkerKey = (key: string): boolean => key in workerEnv.shape;
 export const isTelemetryKey = (key: string): boolean => key in telemetryEnv.shape;
 export const isGitHubAppKey = (key: string): boolean => key in githubAppEnv.shape;
 export const isDeployKey = (key: string): boolean => key in deployEnv.shape;
+export const isAwsKey = (key: string): boolean => key in awsEnv.shape;

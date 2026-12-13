@@ -4,12 +4,14 @@ export type { Config, ConfigSections, EnvSource } from './load-config.ts';
 export {
   apiEnv,
   appEnv,
+  awsEnv,
   databaseEnv,
   deployEnv,
   githubAppEnv,
   githubOAuthEnv,
   isApiKey,
   isAppKey,
+  isAwsKey,
   isDatabaseKey,
   isDeployKey,
   isGitHubAppKey,
@@ -24,6 +26,7 @@ export {
 export type {
   ApiEnv,
   AppEnv,
+  AwsEnv,
   DatabaseEnv,
   DeployEnv,
   GitHubAppEnv,

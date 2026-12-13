@@ -22,6 +22,7 @@
     "@idp/pipeline-catalog": "workspace:*",
     "@idp/pipeline-engine": "workspace:*",
     "@idp/provider-github": "workspace:*",
+    "@idp/provider-terraform": "workspace:*",
     "@idp/telemetry": "workspace:*",
     "fastify": "catalog:",
     "fflate": "catalog:",
