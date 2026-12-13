@@ -1,0 +1,26 @@
+{
+  "name": "@idp/pipeline-engine",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pure resolver and generator: chosen modules to a GitHub Actions workflow",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@idp/pipeline-catalog": "workspace:*",
+    "yaml": "catalog:"
+  },
+  "devDependencies": {
+    "@idp/tooling": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

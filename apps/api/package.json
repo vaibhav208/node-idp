@@ -19,6 +19,8 @@
     "@idp/db": "workspace:*",
     "@idp/domain": "workspace:*",
     "@idp/logger": "workspace:*",
+    "@idp/pipeline-catalog": "workspace:*",
+    "@idp/pipeline-engine": "workspace:*",
     "@idp/provider-github": "workspace:*",
     "@idp/telemetry": "workspace:*",
     "fastify": "catalog:",

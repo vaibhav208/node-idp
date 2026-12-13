@@ -328,6 +328,12 @@ importers:
       '@idp/logger':
         specifier: workspace:*
         version: link:../../packages/logger
+      '@idp/pipeline-catalog':
+        specifier: workspace:*
+        version: link:../../packages/pipeline-catalog
+      '@idp/pipeline-engine':
+        specifier: workspace:*
+        version: link:../../packages/pipeline-engine
       '@idp/provider-github':
         specifier: workspace:*
         version: link:../../packages/providers/github
@@ -601,6 +607,31 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
+    devDependencies:
+      '@idp/tooling':
+        specifier: workspace:*
+        version: link:../tooling
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
+      eslint:
+        specifier: 'catalog:'
+        version: 10.16.0(jiti@2.7.0)(supports-color@7.2.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(jsdom@31.0.1)(vite@8.4.2(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/pipeline-engine:
+    dependencies:
+      '@idp/pipeline-catalog':
+        specifier: workspace:*
+        version: link:../pipeline-catalog
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
     devDependencies:
       '@idp/tooling':
         specifier: workspace:*
