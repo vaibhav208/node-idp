@@ -20,6 +20,7 @@
     "build": "turbo run build",
     "deps:check": "depcruise --config packages/tooling/dependency-cruiser.cjs apps packages",
     "db:up": "docker compose -f deploy/compose/compose.yaml --env-file .env up -d --wait postgres",
+    "db:backup": "bash scripts/db-backup.sh backup",
     "db:down": "docker compose -f deploy/compose/compose.yaml --env-file .env down",
     "db:psql": "docker compose -f deploy/compose/compose.yaml --env-file .env exec postgres sh -c 'psql -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\"'",
     "obs:init": "bash scripts/init-secrets.sh && bash scripts/init-observability.sh",

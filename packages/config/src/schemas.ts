@@ -38,6 +38,8 @@ export const githubOAuthEnv = z.object({
 export const sessionEnv = z.object({
   SESSION_SECRET: z.string().min(32),
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(24).default(8),
+  /** Requests per minute per client address (0 = off). Sign-in routes get a fifth of it. */
+  RATE_LIMIT_PER_MIN: z.coerce.number().int().min(0).max(100000).default(300),
   IDP_PUBLIC_URL: z
     .url({ protocol: /^https?$/ })
     .default('http://127.0.0.1:5173')

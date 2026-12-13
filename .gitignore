@@ -38,3 +38,6 @@ observability/.secrets/
 
 # Private keys for the GitHub App (see docs/GITHUB_APP.md)
 .secrets/
+
+# Local database dumps
+backups/

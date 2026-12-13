@@ -13,6 +13,7 @@ import type { DeletionRoutesOptions } from './deletion/routes.ts';
 import { createConfigRoutes } from './config/routes.ts';
 import type { ConfigRoutesOptions } from './config/routes.ts';
 import { createApplyRoutes } from './apply/routes.ts';
+import { createRateLimiter, rateLimitError } from './rate-limit.ts';
 import { createOperateRoutes } from './operate/routes.ts';
 import type { OperateRoutesOptions } from './operate/routes.ts';
 import type { ApplyRoutesOptions } from './apply/routes.ts';
@@ -45,6 +46,8 @@ export interface AppOptions {
   readonly deletion?: Omit<DeletionRoutesOptions, 'requireAdmin'>;
   /** Apply: create access and routes, push the workflow (admins). */
   readonly apply?: Omit<ApplyRoutesOptions, 'requireAdmin' | 'requireViewer'>;
+  /** Requests per minute per client address (0 or unset = off). */
+  readonly rateLimitPerMin?: number;
   /** Status and rollback of running apps. */
   readonly operate?: Omit<OperateRoutesOptions, 'requireAdmin' | 'requireViewer'>;
   /** Creating and deleting servers (admins). */
@@ -100,6 +103,20 @@ export function buildApp(options: AppOptions) {
     void reply.header('x-request-id', request.id);
     withLogContext({ requestId: request.id }, done);
   });
+
+  // Per-client request budget (before any route work, including auth lookups).
+  if (options.rateLimitPerMin) {
+    const check = createRateLimiter({ max: options.rateLimitPerMin });
+    app.addHook('onRequest', (request, reply, done) => {
+      const wait = check(request.ip, request.url.split('?')[0] ?? '');
+      if (wait > 0) {
+        void reply.header('retry-after', String(wait));
+        done(rateLimitError(wait));
+        return;
+      }
+      done();
+    });
+  }
 
   // Request duration, labelled by route pattern (never the raw URL, which can hold IDs).
   const meter = options.meter;
