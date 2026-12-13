@@ -41,3 +41,7 @@ observability/.secrets/
 
 # Local database dumps
 backups/
+
+# Local assistant instructions (not published)
+CLAUDE.md
+.claude/
