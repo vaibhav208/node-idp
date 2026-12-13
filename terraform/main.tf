@@ -113,6 +113,45 @@ module "github_oidc" {
   source = "./modules/github_oidc"
 }
 
+# ---------------------------------------------------------------- the platform host (D36)
+module "platform_host" {
+  source = "./modules/platform_host"
+  count  = local.platform_host_enabled ? 1 : 0
+
+  name              = local.prefix
+  account_id        = local.account_id
+  region            = local.region
+  vpc_id            = module.network.vpc_id
+  subnet_id         = module.network.private_subnet_ids[0]
+  instance_type     = local.platform_instance_type
+  operator_role_arn = module.platform_iam.operator_role_arn
+  apps_boundary_arn = module.platform_iam.apps_boundary_arn
+}
+
+# What the scripts on the platform host need to know about this stack (no secrets).
+# scripts/lib/common.sh reads it as terraform/.outputs.json when there is no local state.
+resource "aws_ssm_parameter" "root_outputs" {
+  count = local.platform_host_enabled ? 1 : 0
+
+  name = "/${local.prefix}/platform/root-outputs"
+  type = "String"
+  value = jsonencode({
+    name_prefix                = local.prefix
+    account_id                 = local.account_id
+    region                     = local.region
+    state_bucket               = module.state_backend.name
+    artifacts_bucket           = module.artifacts.name
+    backups_bucket             = module.backups.name
+    document_prefix            = local.document_prefix
+    operator_role_arn          = module.platform_iam.operator_role_arn
+    vpc_id                     = module.network.vpc_id
+    public_subnet_ids          = module.network.public_subnet_ids
+    private_subnet_ids         = module.network.private_subnet_ids
+    node_host_instance_profile = module.node_host.instance_profile_name
+    alb_dns_name               = try(module.alb[0].dns_name, null)
+  })
+}
+
 # ---------------------------------------------------------------- SSM Documents
 module "ssm_documents" {
   source = "./modules/ssm_documents"
@@ -154,6 +193,16 @@ module "ssm_documents" {
       timeout_seconds = 120
       parameters = {
         AppName = { type = "String", description = "App name", allowedPattern = "^[a-z][a-z0-9-]{1,18}[a-z0-9]$" }
+      }
+    }
+    "${local.document_prefix}-PlatformSetup" = {
+      description     = "IDP: install or update the IDP itself on the platform host (code at PlatformRef, database, API, worker, web, monitoring). Safe to re-run."
+      script          = file("${path.root}/../scripts/ssm/platform-setup.sh")
+      timeout_seconds = 1800
+      parameters = {
+        PlatformRef  = { type = "String", description = "Git tag or branch of the platform repo to run", allowedPattern = "^[A-Za-z0-9._/-]{1,60}$", default = "main" }
+        PlatformRepo = { type = "String", description = "owner/name of the platform repo", allowedPattern = "^[A-Za-z0-9._-]{1,40}/[A-Za-z0-9._-]{1,100}$" }
+        ConfigParam  = { type = "String", description = "Parameter Store prefix holding the platform's config", allowedPattern = "^/[a-z0-9-]{1,30}/platform$" }
       }
     }
     "${local.document_prefix}-AppLogs" = {

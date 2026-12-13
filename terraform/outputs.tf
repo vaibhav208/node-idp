@@ -101,3 +101,8 @@ output "alb_listener_arn" {
 output "alb_security_group_id" {
   value = try(module.alb[0].security_group_id, null)
 }
+
+output "platform_instance_id" {
+  description = "The instance that runs the IDP itself (null when PLATFORM_HOST_ENABLED is false)"
+  value       = try(module.platform_host[0].instance_id, null)
+}

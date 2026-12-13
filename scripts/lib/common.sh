@@ -113,7 +113,10 @@ idp_aws_env() {
   region=$(env_get AWS_REGION)
   unset AWS_SESSION_TOKEN AWS_SECURITY_TOKEN AWS_DEFAULT_PROFILE
   export AWS_REGION="$region" AWS_DEFAULT_REGION="$region" AWS_PAGER=""
-  if [ "${method:-keys}" = keys ]; then
+  if [ "${method:-keys}" = role ]; then
+    # On the platform host: the instance role provides the credentials.
+    unset AWS_PROFILE AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+  elif [ "${method:-keys}" = keys ]; then
     unset AWS_PROFILE
     AWS_ACCESS_KEY_ID=$(env_get AWS_ACCESS_KEY_ID)
     AWS_SECRET_ACCESS_KEY=$(env_get AWS_SECRET_ACCESS_KEY)
@@ -137,6 +140,8 @@ IDP_TF_DIR="$IDP_ROOT/terraform"
 
 # tf_applied: true if the root stack has local state with resources in it.
 tf_applied() {
+  # On the platform host there is no local state: the root outputs were copied there.
+  [ -s "$IDP_TF_DIR/.outputs.json" ] && return 0
   [ -s "$IDP_TF_DIR/terraform.tfstate" ] &&
     [ "$(jq '.resources | length' "$IDP_TF_DIR/terraform.tfstate" 2>/dev/null || echo 0)" -gt 0 ]
 }
@@ -144,6 +149,10 @@ tf_applied() {
 # tf_out NAME: one root output as plain text ("" when missing or null).
 # Reads local state only; needs no AWS credentials.
 tf_out() {
+  if [ -s "$IDP_TF_DIR/.outputs.json" ]; then
+    jq -r --arg k "$1" '.[$k] | if type == "array" then join(" ") elif . == null then "" else tostring end' "$IDP_TF_DIR/.outputs.json" 2>/dev/null
+    return
+  fi
   terraform -chdir="$IDP_TF_DIR" output -json "$1" 2>/dev/null | jq -r 'if type == "array" then join(" ") elif . == null then "" else tostring end' 2>/dev/null
 }
 

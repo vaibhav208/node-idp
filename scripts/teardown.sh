@@ -6,6 +6,7 @@
 #   bash scripts/teardown.sh --plan    show what would be deleted (changes nothing)
 #   bash scripts/teardown.sh           delete everything (asks you to type the account ID)
 #   bash scripts/teardown.sh --check   only look for leftovers (changes nothing)
+#   bash scripts/teardown.sh --yes     delete without asking (used by scripts/idp-down.sh, which asks first)
 #
 # Refuses while per-server stacks still have state in the state bucket:
 # destroy those first, or their servers would be orphaned.
@@ -17,10 +18,12 @@ set -uo pipefail
 . "$(dirname "$0")/lib/common.sh"
 
 mode=destroy
+assume_yes=''
 case ${1:-} in
   --plan) mode=plan ;;
   --check) mode=check ;;
-  -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+  --yes) assume_yes=1 ;;
+  -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
   '') ;;
   *) die "unknown option: $1 (see --help)" ;;
 esac
@@ -123,12 +126,16 @@ step "This deletes, in account $account ($region), everything Terraform created 
 info "S3 buckets $(tf_out state_bucket) and $(tf_out artifacts_bucket) WITH their contents,"
 info "the VPC and NAT ($(tf_out nat_mode)), IAM roles, the permissions boundary, the GitHub OIDC provider,"
 info "the SSM Documents and the budget. It cannot be undone (terraform apply recreates it empty)."
-printf '\n  Type the account ID to continue: '
-read -r answer
-[ "$answer" = "$account" ] || die "not confirmed; nothing was deleted"
+if [ -z "$assume_yes" ]; then
+  printf '\n  Type the account ID to continue: '
+  read -r answer
+  [ "$answer" = "$account" ] || die "not confirmed; nothing was deleted"
+fi
 
-step "App runtime settings (Parameter Store /$prefix/apps/)"
-params=$(idp_aws ssm get-parameters-by-path --path "/$prefix/apps/" --recursive --query 'Parameters[].Name' --output text 2>/dev/null | tr '\t' '\n' | sed '/^$/d')
+step "Parameter Store entries (/$prefix/apps/ runtime settings, /$prefix/platform/ config)"
+params=$(for path in "/$prefix/apps/" "/$prefix/platform/"; do
+  idp_aws ssm get-parameters-by-path --path "$path" --recursive --query 'Parameters[].Name' --output text 2>/dev/null | tr '\t' '\n'
+done | sed '/^$/d;/^None$/d')
 if [ -n "$params" ]; then
   batch=()
   while IFS= read -r n; do

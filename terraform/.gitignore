@@ -18,3 +18,4 @@ state-backups/
 
 # Per-instance working dirs of per-server stacks (scripts/tf.sh)
 .terraform-instances/
+.outputs.json

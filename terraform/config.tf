@@ -37,7 +37,7 @@ locals {
   public_keys = [
     "IDP_NAME_PREFIX", "AWS_AUTH_METHOD", "AWS_ACCOUNT_ID", "AWS_REGION", "AWS_PROFILE", "AWS_ACCESS_KEY_ID",
     "VPC_CIDR", "AZ_COUNT", "NAT_MODE", "NAT_INSTANCE_TYPE", "NAT_AZ_INDEX", "ALB_ENABLED", "INGRESS_CIDRS",
-    "FORCE_DESTROY_BUCKETS", "ARTIFACT_RETENTION_DAYS", "BACKUP_RETENTION_DAYS", "BUDGET_MONTHLY_USD", "BUDGET_ALERT_EMAIL",
+    "PLATFORM_HOST_ENABLED", "PLATFORM_INSTANCE_TYPE", "FORCE_DESTROY_BUCKETS", "ARTIFACT_RETENTION_DAYS", "BACKUP_RETENTION_DAYS", "BUDGET_MONTHLY_USD", "BUDGET_ALERT_EMAIL",
   ]
 
   # Defaults match .env.example.
@@ -51,6 +51,8 @@ locals {
     NAT_INSTANCE_TYPE       = "t4g.micro"
     NAT_AZ_INDEX            = "0"
     ALB_ENABLED             = "true"
+    PLATFORM_HOST_ENABLED   = "false"
+    PLATFORM_INSTANCE_TYPE  = "t3.small"
     FORCE_DESTROY_BUCKETS   = "true"
     ARTIFACT_RETENTION_DAYS = "90"
     BACKUP_RETENTION_DAYS   = "10"
@@ -75,6 +77,8 @@ locals {
   nat_instance_type       = local.cfg.NAT_INSTANCE_TYPE
   nat_az_index            = try(tonumber(local.cfg.NAT_AZ_INDEX), -1)
   alb_enabled             = lower(local.cfg.ALB_ENABLED) == "true"
+  platform_host_enabled   = lower(local.cfg.PLATFORM_HOST_ENABLED) == "true"
+  platform_instance_type  = local.cfg.PLATFORM_INSTANCE_TYPE
   ingress_cidrs           = compact([for c in split(",", lookup(local.cfg, "INGRESS_CIDRS", "")) : trimspace(c)])
   force_destroy_buckets   = lower(local.cfg.FORCE_DESTROY_BUCKETS) == "true"
   artifact_retention_days = try(tonumber(local.cfg.ARTIFACT_RETENTION_DAYS), 0)
