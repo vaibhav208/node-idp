@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadCatalog } from '@idp/pipeline-catalog';
@@ -54,5 +54,30 @@ describe('pipeline from the real module catalogue', () => {
     const result = spawnSync('actionlint', ['-no-color', file], { encoding: 'utf8' });
     expect(result.stdout + result.stderr).toBe('');
     expect(result.status).toBe(0);
+  });
+
+  // The sample app's workflow is generated, never hand-edited. If this fails after an
+  // intended change, regenerate the file (see examples/hello-node/README.md).
+  it('matches the generated sample workflow in examples/hello-node', () => {
+    const catalog = loadCatalog(MODULES);
+    const resolved = resolvePipeline(catalog, [
+      { id: 'setup-node' },
+      { id: 'install-deps' },
+      { id: 'test' },
+      { id: 'upload-artifact' },
+    ]);
+    if (!resolved.ok) throw new Error(resolved.problems.join('; '));
+    const generated = generateWorkflow({
+      app: 'hello',
+      steps: resolved.steps,
+      targets: [{ environment: 'dev', server: 'web-1', port: 3001, memoryMb: 128 }],
+      platformRepo: 'vaibhav208/node-idp',
+      modulesRef: 'modules-v0.2.0',
+    });
+    const file = join(
+      import.meta.dirname,
+      '../../../examples/hello-node/.github/workflows/deploy.yml',
+    );
+    expect(readFileSync(file, 'utf8')).toBe(generated);
   });
 });
