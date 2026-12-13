@@ -1,5 +1,5 @@
 import type { ApplyRun } from '@idp/contracts';
-import { InfrastructureError } from '@idp/domain';
+import { InfrastructureError, RepositoryHostError } from '@idp/domain';
 import type { InfrastructureRunner, RepositoryHost } from '@idp/domain';
 import type { Logger } from '@idp/logger';
 import { generateWorkflow, roleVariable } from '@idp/pipeline-engine';
@@ -86,10 +86,19 @@ export function createApplyService(options: ApplyServiceOptions) {
       [roleVariable(environment)]: roleArn,
     });
     // Variables and secrets the user added (optional) reach the build job by name.
-    const [vars, secretNames] = await Promise.all([
-      host.listVariables(repository.name),
-      host.listSecretNames(repository.name),
-    ]);
+    const vars = await host.listVariables(repository.name);
+    // Secrets are optional. Without the GitHub App's Secrets permission there can be none:
+    // carry on without them rather than blocking every deploy.
+    const secretNames = await host.listSecretNames(repository.name).catch((error: unknown) => {
+      if (error instanceof RepositoryHostError && error.reason === 'forbidden') {
+        logger.warn(
+          { app: app.name },
+          'cannot list secrets (GitHub App lacks the Secrets permission)',
+        );
+        return [] as readonly string[];
+      }
+      throw error;
+    });
     const own = (n: string) => !n.startsWith('IDP_') && !n.startsWith('GITHUB_');
     const buildEnv = [
       ...vars.filter((v) => own(v.name)).map((v) => ({ name: v.name, kind: 'variable' as const })),

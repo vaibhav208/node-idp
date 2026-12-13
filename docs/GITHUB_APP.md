@@ -14,6 +14,7 @@ Without these settings the API still runs; `POST /apps` simply isn't available (
    - Contents: Read and write (push code)
    - Actions: Read and write (OIDC subject template)
    - Variables: Read and write (repo variables)
+   - Secrets: Read and write (optional per-app secrets; without it Apply still works, just without secrets)
    - Environments: Read and write
    - Workflows: Read and write (push the generated workflow later)
    - Metadata: Read-only (always on)

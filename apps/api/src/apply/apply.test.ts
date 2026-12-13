@@ -1,4 +1,4 @@
-import { InfrastructureError } from '@idp/domain';
+import { InfrastructureError, RepositoryHostError } from '@idp/domain';
 import type {
   CommitFilesRequest,
   InfrastructureRunner,
@@ -43,7 +43,10 @@ function target(
   };
 }
 
-function setup(opts: { target?: ApplyTarget | null; failStack?: string } = {}) {
+function setup(
+  opts: { target?: ApplyTarget | null; failStack?: string } = {},
+  hostOverrides: Partial<RepositoryHost> = {},
+) {
   const calls: string[] = [];
   const stacks: StackRequest[] = [];
   const commits: CommitFilesRequest[] = [];
@@ -87,6 +90,7 @@ function setup(opts: { target?: ApplyTarget | null; failStack?: string } = {}) {
       variables.push({ ...v });
       return Promise.resolve();
     },
+    ...hostOverrides,
   };
   const store: ApplyStore = {
     load: () => Promise.resolve(opts.target === undefined ? target() : opts.target),
@@ -107,6 +111,30 @@ function setup(opts: { target?: ApplyTarget | null; failStack?: string } = {}) {
   });
   return { service, calls, stacks, commits, variables, events };
 }
+
+describe('apply service without the Secrets permission', () => {
+  it('carries on without secrets when GitHub says forbidden, but fails on other errors', async () => {
+    for (const [reason, state] of [
+      ['forbidden', 'succeeded'],
+      ['upstream', 'failed'],
+    ] as const) {
+      const t = setup(
+        {},
+        {
+          listSecretNames: () =>
+            Promise.reject(new RepositoryHostError(reason, 'GitHub GET failed')),
+        },
+      );
+      await t.service.start('hello', 'prod', 'u1', 'c1');
+      await t.service.idle();
+      expect(t.service.get('hello', 'prod')?.state).toBe(state);
+      if (state === 'succeeded') {
+        const text = new TextDecoder().decode(t.commits[0]?.files.get(WORKFLOW_PATH));
+        expect(text).not.toContain('secrets.');
+      }
+    }
+  });
+});
 
 describe('apply service', () => {
   it('creates access and route, sets variables, then pushes the workflow last', async () => {
