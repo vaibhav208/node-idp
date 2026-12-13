@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from './App.tsx';
 import { formatUptime } from './pages/DashboardPage.tsx';
+import { timing } from './pages/NewAppPage.tsx';
 import { LOGIN_ERROR_TEXT } from './pages/LoginPage.tsx';
 
 const ADMIN = {
@@ -69,17 +70,6 @@ afterEach(() => {
 });
 
 describe('routes', () => {
-  it('shows the five wizard steps on /apps/new', async () => {
-    stubApi(ADMIN);
-    renderAt('/apps/new');
-    expect(await screen.findByRole('heading', { level: 1, name: 'New app' })).toBeDefined();
-    const main = screen.getByRole('main');
-    const steps = within(main)
-      .getAllByRole('listitem')
-      .map((li) => li.querySelector('h2')?.textContent);
-    expect(steps).toEqual(['Upload code', 'Pipeline', 'Server', 'Review', 'Apply']);
-  });
-
   it('marks the current page in the navigation', async () => {
     stubApi(ADMIN);
     renderAt('/servers');
@@ -265,102 +255,6 @@ describe('apps', () => {
     renderAt('/apps/new');
     expect(await screen.findByRole('heading', { name: 'Not allowed' })).toBeDefined();
   });
-
-  async function openUpload(routes: Record<string, Handler> = {}) {
-    const stub = stubApi(ADMIN, routes);
-    renderAt('/apps/new');
-    await screen.findByRole('heading', { level: 1, name: 'New app' });
-    return stub;
-  }
-  const fill = (name: string, file?: File) => {
-    fireEvent.change(screen.getByPlaceholderText('my-app'), { target: { value: name } });
-    if (file) {
-      fireEvent.change(screen.getByLabelText(/App ZIP/), {
-        target: { files: [file] },
-      });
-    }
-    fireEvent.click(screen.getByRole('button', { name: 'Create repository' }));
-  };
-  const zip = new File([new Uint8Array([80, 75, 3, 4])], 'app.zip', { type: 'application/zip' });
-
-  it('rejects a bad name or a missing file before calling the API', async () => {
-    const { calls } = await openUpload();
-    fill('Bad_Name', zip);
-    expect((await screen.findByRole('alert')).textContent).toContain('Name:');
-    expect(calls.some((c) => c.method === 'POST')).toBe(false);
-    cleanup();
-
-    const second = await openUpload();
-    fill('good-name');
-    expect((await screen.findByRole('alert')).textContent).toContain('Choose the ZIP');
-    expect(second.calls.some((c) => c.method === 'POST')).toBe(false);
-  });
-
-  it('uploads the ZIP as application/zip and shows the new repository', async () => {
-    let seen: { type: string | null; size: number } | undefined;
-    await openUpload({
-      'POST /api/apps?name=my-app': (init) => {
-        seen = {
-          type: new Headers(init?.headers).get('content-type'),
-          size: init?.body instanceof Blob ? init.body.size : -1,
-        };
-        return json(201, {
-          id: '01937a4e-0000-7000-8000-000000000009',
-          name: 'my-app',
-          repositoryUrl: 'https://github.com/node-idp-apps/my-app',
-          fileCount: 7,
-          skipped: ['.github/workflows/x.yml'],
-        });
-      },
-    });
-    fill('my-app', zip);
-    expect(await screen.findByRole('status')).toBeDefined();
-    expect(seen).toEqual({ type: 'application/zip', size: 4 });
-    expect(
-      screen.getByRole('link', { name: 'Open the repository on GitHub' }).getAttribute('href'),
-    ).toBe('https://github.com/node-idp-apps/my-app');
-    expect(screen.getByText(/Left out on purpose: 1 entries/)).toBeDefined();
-    // The next steps are one click away, on the app's own page.
-    expect(
-      screen.getByRole('link', { name: /Next: pipeline, server and apply/ }).getAttribute('href'),
-    ).toBe('/apps/my-app');
-    expect(
-      screen.getByRole('link', { name: 'Continue on the app page' }).getAttribute('href'),
-    ).toBe('/apps/my-app');
-  });
-
-  it('shows the server message when the API refuses (name taken)', async () => {
-    await openUpload({
-      'POST /api/apps?name=taken': () =>
-        json(409, {
-          error: {
-            code: 'CONFLICT',
-            message: 'An app with this name already exists',
-            requestId: 'r',
-          },
-        }),
-    });
-    fill('taken', zip);
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'An app with this name already exists',
-    );
-  });
-
-  it('shows the chosen file name and size, and accepts a dropped file', async () => {
-    await openUpload();
-    expect(screen.getByText('Choose file')).toBeDefined();
-    fireEvent.change(screen.getByLabelText(/App ZIP/), { target: { files: [zip] } });
-    expect(screen.getByText('app.zip')).toBeDefined();
-    expect(screen.getByText('(4 B)')).toBeDefined();
-    expect(screen.getByText('Choose another file')).toBeDefined();
-    cleanup();
-
-    await openUpload();
-    const zone = screen.getByText('Drop your ZIP here, or').parentElement;
-    if (!zone) throw new Error('no drop zone');
-    fireEvent.drop(zone, { dataTransfer: { files: [zip] } });
-    expect(screen.getByText('app.zip')).toBeDefined();
-  });
 });
 
 const bodyOf = (init: RequestInit | undefined): unknown =>
@@ -398,6 +292,7 @@ describe('app page (pipeline builder)', () => {
   function open(user: object, routes: Record<string, Handler> = {}) {
     const stub = stubApi(user, {
       'GET /api/pipeline/modules': () => json(200, { modules: MODULES }),
+      'GET /api/apps/hello/config': () => json(200, { variables: [], secrets: [] }),
       'GET /api/apps/hello/environments/dev': notFound,
       ...routes,
     });
@@ -601,6 +496,7 @@ describe('apply panel', () => {
   };
   const routes = (extra: Record<string, Handler> = {}): Record<string, Handler> => ({
     'GET /api/pipeline/modules': () => json(200, { modules: [] }),
+    'GET /api/apps/hello/config': () => json(200, { variables: [], secrets: [] }),
     'GET /api/servers': () => json(200, { servers: [] }),
     'GET /api/apps/hello/environments/dev': () =>
       json(200, { environment: 'dev', revision: 1, spec: SPEC, workflow: 'w' }),
@@ -645,5 +541,290 @@ describe('apply panel', () => {
     renderAt('/apps/hello');
     await screen.findByText('Current revision: 1');
     expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+  });
+});
+
+describe('new app wizard (one page)', () => {
+  const MOD = (id: string, name: string, stage: string, requires: string[] = []) => ({
+    id,
+    name,
+    description: name,
+    stage,
+    requires,
+    repeatable: false,
+    params: {},
+  });
+  const MODULES = [
+    MOD('setup-node', 'Set up Node.js', 'setup'),
+    MOD('install-deps', 'Install dependencies', 'install', ['setup-node']),
+    MOD('test', 'Test', 'quality', ['install-deps']),
+    MOD('upload-artifact', 'Upload build artifact', 'package', ['setup-node']),
+  ];
+  const READY = {
+    name: 'web-1',
+    placement: 'private_alb',
+    instanceType: 't3.micro',
+    status: 'ready',
+    environments: 0,
+  };
+  const SPEC = {
+    server: 'web-1',
+    port: 3001,
+    memoryMb: 256,
+    deployPath: '/var/www/idp/my-app',
+    modulesRef: 'modules-v0.3.0',
+    pipeline: [{ id: 'setup-node', params: {} }],
+  };
+  const RUN = {
+    state: 'succeeded',
+    startedAt: '2026-12-13T07:00:00.000Z',
+    steps: [],
+  };
+  const zip = new File([new Uint8Array([80, 75, 3, 4])], 'app.zip', { type: 'application/zip' });
+  const err = (status: number, code: string, message: string) =>
+    json(status, { error: { code, message, requestId: 'r' } });
+  const routes = (extra: Record<string, Handler> = {}): Record<string, Handler> => ({
+    'GET /api/pipeline/modules': () => json(200, { modules: MODULES }),
+    'GET /api/servers': () => json(200, { servers: [READY] }),
+    'POST /api/apps/my-app/environments/dev/preview': () =>
+      json(200, { valid: true, problems: [], spec: SPEC, workflow: 'the-workflow' }),
+    'POST /api/apps?name=my-app': () =>
+      json(201, {
+        id: '01937a4e-0000-7000-8000-000000000009',
+        name: 'my-app',
+        repositoryUrl: 'https://github.com/node-idp-apps/my-app',
+        fileCount: 3,
+        skipped: [],
+      }),
+    'PUT /api/apps/my-app/environments/dev': () =>
+      json(200, { environment: 'dev', revision: 1, spec: SPEC, workflow: 'w' }),
+    'PUT /api/apps/my-app/config': () => json(200, { variables: [], secrets: [] }),
+    'POST /api/apps/my-app/environments/dev/apply': () => json(202, RUN),
+    ...extra,
+  });
+  async function open(user: object, extra: Record<string, Handler> = {}) {
+    const stub = stubApi(user, routes(extra));
+    renderAt('/apps/new');
+    await screen.findByRole('heading', { level: 1, name: 'New app' });
+    await screen.findByText('2. Install dependencies');
+    return stub;
+  }
+  const fillBasics = async () => {
+    fireEvent.change(screen.getByPlaceholderText('my-app'), { target: { value: 'my-app' } });
+    fireEvent.change(screen.getByLabelText(/App ZIP/), { target: { files: [zip] } });
+    await screen.findByText('The pipeline is valid.');
+  };
+  const create = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Create and deploy' }));
+  };
+
+  it('shows all five steps on one page', async () => {
+    await open(ADMIN);
+    const main = screen.getByRole('main');
+    const titles = within(main)
+      .getAllByRole('heading', { level: 2 })
+      .map((h) => h.textContent);
+    expect(titles).toEqual([
+      '1. Upload code',
+      '2. Pipeline',
+      '3. Server',
+      '4. Variables and secrets (optional)',
+      '5. Review and create',
+    ]);
+  });
+
+  it('creates nothing until the last button; then repo, settings, optional config and apply, in order', async () => {
+    timing.pollMs = 1;
+    const stub = await open(ADMIN);
+    await fillBasics();
+    fireEvent.change(screen.getByPlaceholderText('API_URL'), { target: { value: 'API_KEY' } });
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'secret' } });
+    fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'hunter2-secret' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    // The preview POST is allowed; nothing that creates or writes happened yet.
+    const writes = () =>
+      stub.calls
+        .filter((c) => c.method !== 'GET' && !c.url.endsWith('/preview'))
+        .map((c) => `${c.method} ${c.url}`);
+    expect(writes()).toEqual([]);
+
+    create();
+    expect(await screen.findByText(/^Done\./)).toBeDefined();
+    expect(writes()).toEqual([
+      'POST /api/apps?name=my-app',
+      'PUT /api/apps/my-app/environments/dev',
+      'PUT /api/apps/my-app/config',
+      'POST /api/apps/my-app/environments/dev/apply',
+    ]);
+    const config = stub.calls.find(
+      (c) => c.url === '/api/apps/my-app/config' && c.method === 'PUT',
+    );
+    expect(JSON.parse(config?.body ?? '{}')).toEqual({
+      variables: {},
+      secrets: { API_KEY: 'hunter2-secret' },
+    });
+    // The secret value is only ever in that one request.
+    expect(stub.calls.filter((c) => c.body.includes('hunter2-secret'))).toHaveLength(1);
+    expect(screen.queryByText('hunter2-secret')).toBeNull();
+  });
+
+  it('skips config when none was added, and developers stop before apply', async () => {
+    const stub = await open({ ...ADMIN, role: 'developer' });
+    await fillBasics();
+    create();
+    expect(await screen.findByText(/^Saved\./)).toBeDefined();
+    const urls = stub.calls
+      .filter((c) => c.method !== 'GET' && !c.url.endsWith('/preview'))
+      .map((c) => c.url);
+    expect(urls).toEqual(['/api/apps?name=my-app', '/api/apps/my-app/environments/dev']);
+  });
+
+  it('creates a new server first when chosen, and waits until it is ready', async () => {
+    timing.pollMs = 1;
+    let listed = 0;
+    const stub = await open(ADMIN, {
+      'GET /api/servers': () => {
+        listed += 1;
+        // first load: none; after creation: provisioning once, then ready
+        if (listed === 1) return json(200, { servers: [] });
+        return json(200, {
+          servers: [{ ...READY, name: 'web-1', status: listed < 4 ? 'provisioning' : 'ready' }],
+        });
+      },
+      'POST /api/servers': () => json(202, { ...READY, status: 'provisioning' }),
+    });
+    await fillBasics();
+    create();
+    expect(await screen.findByText(/^Done\./)).toBeDefined();
+    const order = stub.calls
+      .filter((c) => c.method !== 'GET' && !c.url.endsWith('/preview'))
+      .map((c) => c.url);
+    expect(order).toEqual([
+      '/api/apps?name=my-app',
+      '/api/servers',
+      '/api/apps/my-app/environments/dev',
+      '/api/apps/my-app/environments/dev/apply',
+    ]);
+  });
+
+  it('shows the error, keeps finished steps, and on retry does not create the repo twice', async () => {
+    let saves = 0;
+    const stub = await open(ADMIN, {
+      'PUT /api/apps/my-app/environments/dev': () => {
+        saves += 1;
+        return saves === 1
+          ? err(409, 'CONFLICT', 'That port is already used on this server')
+          : json(200, { environment: 'dev', revision: 1, spec: SPEC, workflow: 'w' });
+      },
+    });
+    await fillBasics();
+    create();
+    expect(await screen.findByText('That port is already used on this server')).toBeDefined();
+    // The settings can still be fixed after a failure; the repo step is locked.
+    expect(screen.getByPlaceholderText('my-app')).toHaveProperty('disabled', true);
+    expect(screen.getByLabelText('Port')).toHaveProperty('disabled', false);
+    fireEvent.change(screen.getByLabelText('Port'), { target: { value: '3005' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/^Done\./)).toBeDefined();
+    expect(stub.calls.filter((c) => c.url === '/api/apps?name=my-app')).toHaveLength(1);
+    expect(saves).toBe(2);
+  });
+
+  it('refuses a bad name or a missing file before calling the API', async () => {
+    const stub = await open(ADMIN);
+    fireEvent.change(screen.getByPlaceholderText('my-app'), { target: { value: 'Bad_Name' } });
+    create();
+    expect((await screen.findAllByRole('alert'))[0]?.textContent).toContain('Name:');
+    fireEvent.change(screen.getByPlaceholderText('my-app'), { target: { value: 'my-app' } });
+    create();
+    await waitFor(() => {
+      expect(
+        screen
+          .getAllByRole('alert')
+          .map((a) => a.textContent)
+          .join(),
+      ).toContain('Choose the ZIP');
+    });
+    expect(stub.calls.some((c) => c.method === 'POST' && c.url.startsWith('/api/apps?'))).toBe(
+      false,
+    );
+  });
+
+  it('shows the name-taken message from the API and goes no further', async () => {
+    const stub = await open(ADMIN, {
+      'POST /api/apps?name=my-app': () =>
+        err(409, 'CONFLICT', 'An app with this name already exists'),
+    });
+    await fillBasics();
+    create();
+    expect(await screen.findByText('An app with this name already exists')).toBeDefined();
+    expect(stub.calls.some((c) => c.method === 'PUT')).toBe(false);
+  });
+
+  it('rejects secret names with a reserved prefix', async () => {
+    await open(ADMIN);
+    fireEvent.change(screen.getByPlaceholderText('API_URL'), { target: { value: 'IDP_X' } });
+    fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'v' } });
+    expect(screen.getByRole('button', { name: 'Add' })).toHaveProperty('disabled', true);
+  });
+
+  it('keeps viewers out of the page', async () => {
+    stubApi(VIEWER);
+    renderAt('/apps/new');
+    expect(await screen.findByRole('heading', { name: 'Not allowed' })).toBeDefined();
+  });
+});
+
+describe('variables and secrets on the app page', () => {
+  const base = (extra: Record<string, Handler> = {}): Record<string, Handler> => ({
+    'GET /api/pipeline/modules': () => json(200, { modules: [] }),
+    'GET /api/servers': () => json(200, { servers: [] }),
+    'GET /api/apps/hello/environments/dev': () =>
+      json(404, { error: { code: 'NOT_FOUND', message: 'none', requestId: 'r' } }),
+    'GET /api/apps/hello/config': () =>
+      json(200, { variables: [{ name: 'LOG_LEVEL', value: 'debug' }], secrets: ['DB_PASSWORD'] }),
+    ...extra,
+  });
+
+  it('lists variables with values and secrets without, and adds and removes them', async () => {
+    const stub = stubApi(
+      ADMIN,
+      base({
+        'PUT /api/apps/hello/config': () => json(200, { variables: [], secrets: [] }),
+        'DELETE /api/apps/hello/config/variable/LOG_LEVEL': () => json(204),
+      }),
+    );
+    renderAt('/apps/hello');
+    expect(await screen.findByText('LOG_LEVEL')).toBeDefined();
+    expect(screen.getByText('debug')).toBeDefined();
+    expect(screen.getByText('DB_PASSWORD')).toBeDefined();
+
+    const panel = within(screen.getByRole('region', { name: 'Variables and secrets' }));
+    fireEvent.change(panel.getByLabelText('Type'), { target: { value: 'secret' } });
+    fireEvent.change(panel.getByPlaceholderText('API_URL'), { target: { value: 'API_KEY' } });
+    fireEvent.change(panel.getByLabelText('Value'), { target: { value: 'sekret-value' } });
+    fireEvent.click(panel.getByRole('button', { name: 'Add' }));
+    expect(await panel.findByText('API_KEY')).toBeDefined();
+    // The secret is masked and its value is gone from the page.
+    expect(screen.queryByText('sekret-value')).toBeNull();
+    const put = stub.calls.find((c) => c.method === 'PUT');
+    expect(JSON.parse(put?.body ?? '{}')).toEqual({ secrets: { API_KEY: 'sekret-value' } });
+
+    fireEvent.click(panel.getByRole('button', { name: 'Remove LOG_LEVEL' }));
+    await waitFor(() => {
+      expect(panel.queryByText('LOG_LEVEL')).toBeNull();
+    });
+  });
+
+  it('is read-only for viewers', async () => {
+    stubApi(VIEWER, base());
+    renderAt('/apps/hello');
+    await screen.findByText('LOG_LEVEL');
+    const panel = within(screen.getByRole('region', { name: 'Variables and secrets' }));
+    expect(panel.getByRole('button', { name: 'Remove LOG_LEVEL' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(panel.getByRole('button', { name: 'Add' })).toHaveProperty('disabled', true);
   });
 });

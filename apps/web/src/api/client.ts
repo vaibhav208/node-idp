@@ -2,6 +2,7 @@
 // schemas in @idp/contracts, so a contract change shows up as a type error
 // here and a mismatch at runtime becomes a clear ApiError, never bad data.
 import {
+  appConfigResponse,
   appListResponse,
   applyRunResponse,
   serverSummary,
@@ -18,7 +19,9 @@ import {
   userListResponse,
 } from '@idp/contracts';
 import type {
+  AppConfigResponse,
   AppSummary,
+  PutAppConfigRequest,
   ApplyRun,
   CreateAppResponse,
   EnvironmentResponse,
@@ -274,4 +277,28 @@ export async function getApply(
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
   }
+}
+
+const configPath = (app: string) => `/apps/${encodeURIComponent(app)}/config`;
+
+/** GET /apps/:name/config: variables (with values) and secret names of the app's repo. */
+export function getAppConfig(app: string, signal?: AbortSignal): Promise<AppConfigResponse> {
+  return request(configPath(app), { parser: appConfigResponse, signal });
+}
+
+/** PUT: add or update variables and secrets (both optional). Secret values are never read back. */
+export function putAppConfig(app: string, input: PutAppConfigRequest): Promise<AppConfigResponse> {
+  return request(configPath(app), { method: 'PUT', body: input, parser: appConfigResponse });
+}
+
+/** DELETE one variable or secret. */
+export function deleteAppConfig(
+  app: string,
+  kind: 'variable' | 'secret',
+  key: string,
+): Promise<void> {
+  return request(`${configPath(app)}/${kind}/${encodeURIComponent(key)}`, {
+    method: 'DELETE',
+    okStatuses: [204],
+  });
 }

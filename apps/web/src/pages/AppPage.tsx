@@ -13,6 +13,7 @@ import {
 } from '../api/client.ts';
 import type { EnvironmentInput } from '../api/client.ts';
 import { useUser } from '../auth/AuthContext.tsx';
+import { ConfigPanel } from '../pipeline/ConfigPanel.tsx';
 import { ApplyPanel } from '../pipeline/ApplyPanel.tsx';
 import { Builder, newEntry } from '../pipeline/Builder.tsx';
 import type { PipelineEntry } from '../pipeline/Builder.tsx';
@@ -274,6 +275,8 @@ export function AppPage() {
           <span className="text-sm text-slate-500">Viewers can look but not save.</span>
         ) : null}
       </div>
+      <ConfigPanel app={name} canEdit={canSave} />
+
       {roleAtLeast(user.role, 'admin') && (revision !== null || saved !== null) ? (
         <ApplyPanel key={env} app={name} env={env} />
       ) : null}
