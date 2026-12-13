@@ -137,4 +137,27 @@ describe('createPrismaDeployStore', () => {
   it('returns null for an unknown environment', async () => {
     expect(await store.latest('deploy-one', 'staging')).toBeNull();
   });
+
+  it('lists servers with how many environments use them, hiding deleted ones', async () => {
+    await createApp('deploy-eight');
+    await save('deploy-eight', 'dev', spec('deploy-eight', { server: 'dsrv-two', port: 3050 }));
+    const account = await prisma.awsAccount.findFirstOrThrow();
+    await prisma.server.create({
+      data: {
+        awsAccountId: account.id,
+        name: 'dsrv-gone',
+        placement: 'public_ip',
+        instanceType: 't3.micro',
+        status: 'deleted',
+      },
+    });
+    const list = await store.servers();
+    expect(list.find((s) => s.name === 'dsrv-two')).toMatchObject({
+      placement: 'private_alb',
+      status: 'pending',
+    });
+    expect(list.find((s) => s.name === 'dsrv-two')?.environments).toBeGreaterThanOrEqual(1);
+    expect(list.find((s) => s.name === 'dsrv-one')).toBeDefined();
+    expect(list.find((s) => s.name === 'dsrv-gone')).toBeUndefined();
+  });
 });

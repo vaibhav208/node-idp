@@ -30,13 +30,16 @@ export {
   pipelineItem,
   previewResponse,
   saveEnvironmentRequest,
+  serverListResponse,
   serverName,
+  serverSummary,
 } from './deploy.ts';
 export type {
   EnvironmentResponse,
   EnvironmentSpec,
   ModuleInfo,
   PreviewResponse,
+  ServerSummary,
 } from './deploy.ts';
 export { ERROR_CODES, errorCode, errorResponse, validationIssue } from './errors.ts';
 export type { ErrorCode, ErrorResponse, ValidationIssue } from './errors.ts';

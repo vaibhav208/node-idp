@@ -4,6 +4,7 @@ import {
   moduleListResponse,
   previewResponse,
   saveEnvironmentRequest,
+  serverListResponse,
 } from '@idp/contracts';
 import type { EnvironmentResponse, EnvironmentSpec, PreviewResponse } from '@idp/contracts';
 import type { Catalog } from '@idp/pipeline-catalog';
@@ -157,6 +158,12 @@ export function createDeployRoutes(options: DeployRoutesOptions) {
           workflow: render(name, env, built.spec),
         };
       },
+    );
+
+    api.get(
+      '/servers',
+      { schema: { response: { 200: serverListResponse } }, preHandler: options.requireViewer },
+      async () => ({ servers: await options.store.servers() }),
     );
 
     api.get(

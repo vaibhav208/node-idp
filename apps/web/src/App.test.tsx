@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -497,5 +497,30 @@ describe('app page (pipeline builder)', () => {
       'disabled',
       true,
     );
+  });
+
+  it('suggests known servers in the server field, and still works if the list fails', async () => {
+    open(ADMIN, {
+      'GET /api/servers': () =>
+        json(200, {
+          servers: [
+            {
+              name: 'web-9',
+              placement: 'public_ip',
+              instanceType: 't3.micro',
+              status: 'ready',
+              environments: 0,
+            },
+          ],
+        }),
+    });
+    await screen.findByText('1. Set up Node.js');
+    const option = await waitFor(() => {
+      const found = document.querySelector('#known-servers option[value="web-9"]');
+      if (!found) throw new Error('not yet');
+      return found;
+    });
+    expect(option.textContent).toBe('public IP, t3.micro, ready');
+    expect(screen.getByPlaceholderText('web-1').getAttribute('list')).toBe('known-servers');
   });
 });

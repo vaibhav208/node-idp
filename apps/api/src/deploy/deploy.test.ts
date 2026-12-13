@@ -3,6 +3,7 @@ import {
   errorResponse,
   moduleListResponse,
   previewResponse,
+  serverListResponse,
 } from '@idp/contracts';
 import type { EnvironmentSpec } from '@idp/contracts';
 import { createLogger } from '@idp/logger';
@@ -48,6 +49,16 @@ function setup(result: SaveResult = { status: 'saved', revision: 1 }) {
       return Promise.resolve(result);
     },
     latest: () => Promise.resolve(latest),
+    servers: () =>
+      Promise.resolve([
+        {
+          name: 'web-1',
+          placement: 'private_alb' as const,
+          instanceType: 't3.micro',
+          status: 'ready' as const,
+          environments: 1,
+        },
+      ]),
   };
   const fake = createFakeProvider();
   app = buildApp({
@@ -301,5 +312,27 @@ describe('preview and module list', () => {
       default: '24',
       options: ['22', '24'],
     });
+  });
+});
+
+describe('GET /servers', () => {
+  it('lists servers for signed-in users only', async () => {
+    const ctx = setup();
+    expect((await ctx.app.inject({ method: 'GET', url: '/servers' })).statusCode).toBe(401);
+    const viewer = await signIn(ctx, 'dev', 'member');
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: '/servers',
+      headers: { cookie: viewer },
+    });
+    expect(serverListResponse.parse(res.json()).servers).toEqual([
+      {
+        name: 'web-1',
+        placement: 'private_alb',
+        instanceType: 't3.micro',
+        status: 'ready',
+        environments: 1,
+      },
+    ]);
   });
 });

@@ -1,4 +1,4 @@
-import { environmentSpec } from '@idp/contracts';
+import { environmentSpec, serverSummary } from '@idp/contracts';
 import type { PrismaClient } from '@idp/db';
 import type { DeployStore } from './store.ts';
 
@@ -68,6 +68,23 @@ export function createPrismaDeployStore(prisma: PrismaClient): DeployStore {
         if (conflict) return { status: conflict };
         throw error;
       }
+    },
+
+    async servers() {
+      const rows = await prisma.server.findMany({
+        where: { status: { not: 'deleted' } },
+        orderBy: { name: 'asc' },
+        select: { name: true, placement: true, instanceType: true, status: true },
+      });
+      const counts = await prisma.environment.groupBy({ by: ['serverId'], _count: { _all: true } });
+      const ids = await prisma.server.findMany({ select: { id: true, name: true } });
+      const perName = new Map(ids.map((i) => [i.id, i.name]));
+      const used = new Map<string, number>();
+      for (const c of counts) {
+        const n = perName.get(c.serverId);
+        if (n) used.set(n, (used.get(n) ?? 0) + c._count._all);
+      }
+      return rows.map((r) => serverSummary.parse({ ...r, environments: used.get(r.name) ?? 0 }));
     },
 
     async latest(appName, environmentName) {

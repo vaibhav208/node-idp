@@ -80,3 +80,14 @@ export const previewResponse = z.object({
   workflow: z.string().optional(),
 });
 export type PreviewResponse = z.infer<typeof previewResponse>;
+
+export const serverSummary = z.object({
+  name: serverName,
+  placement: z.enum(['private_alb', 'public_ip']),
+  instanceType: z.string(),
+  status: z.enum(['pending', 'provisioning', 'ready', 'failed', 'deleting', 'deleted']),
+  /** Environments of apps already on this server. */
+  environments: z.number().int().nonnegative(),
+});
+export const serverListResponse = z.object({ servers: z.array(serverSummary) });
+export type ServerSummary = z.infer<typeof serverSummary>;

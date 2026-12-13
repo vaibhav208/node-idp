@@ -1,5 +1,5 @@
 import { environmentName, roleAtLeast, serverName } from '@idp/contracts';
-import type { ModuleInfo, PreviewResponse } from '@idp/contracts';
+import type { ModuleInfo, PreviewResponse, ServerSummary } from '@idp/contracts';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 
@@ -7,6 +7,7 @@ import {
   ApiError,
   getEnvironment,
   listModules,
+  listServers,
   previewEnvironment,
   saveEnvironment,
 } from '../api/client.ts';
@@ -28,6 +29,7 @@ export function AppPage() {
   const canSave = roleAtLeast(user.role, 'developer');
 
   const [modules, setModules] = useState<ModuleInfo[] | null>(null);
+  const [servers, setServers] = useState<ServerSummary[]>([]);
   const [env, setEnv] = useState('dev');
   const [server, setServer] = useState('');
   const [port, setPort] = useState(3001);
@@ -45,6 +47,15 @@ export function AppPage() {
       if (!controller.signal.aborted)
         setError(e instanceof ApiError ? e.message : 'Failed to load the modules.');
     });
+    return () => {
+      controller.abort();
+    };
+  }, []);
+
+  // Known servers are only suggestions: a failure here must not block the page.
+  useEffect(() => {
+    const controller = new AbortController();
+    listServers(controller.signal).then(setServers, () => undefined);
     return () => {
       controller.abort();
     };
@@ -160,6 +171,7 @@ export function AppPage() {
             }}
             className={field}
             placeholder="web-1"
+            list="known-servers"
             spellCheck={false}
           />
         </label>
@@ -190,6 +202,14 @@ export function AppPage() {
           />
         </label>
       </div>
+
+      <datalist id="known-servers">
+        {servers.map((srv) => (
+          <option key={srv.name} value={srv.name}>
+            {`${srv.placement === 'public_ip' ? 'public IP' : 'private + ALB'}, ${srv.instanceType}, ${srv.status}`}
+          </option>
+        ))}
+      </datalist>
 
       {modules === null ? (
         error ? null : (

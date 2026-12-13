@@ -6,6 +6,7 @@ import {
   environmentResponse,
   moduleListResponse,
   previewResponse,
+  serverListResponse,
   createAppResponse,
   errorResponse,
   healthResponse,
@@ -20,6 +21,7 @@ import type {
   EnvironmentResponse,
   ModuleInfo,
   PreviewResponse,
+  ServerSummary,
   HealthResponse,
   ReadinessResponse,
   Role,
@@ -222,4 +224,9 @@ export function saveEnvironment(
   input: EnvironmentInput,
 ): Promise<EnvironmentResponse> {
   return request(envPath(app, env), { method: 'PUT', body: input, parser: environmentResponse });
+}
+
+/** GET /servers: known servers (suggestions for the server field). */
+export function listServers(signal?: AbortSignal): Promise<ServerSummary[]> {
+  return request('/servers', { parser: serverListResponse, signal }).then((r) => r.servers);
 }

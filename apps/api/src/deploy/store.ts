@@ -1,4 +1,4 @@
-import type { EnvironmentSpec } from '@idp/contracts';
+import type { EnvironmentSpec, ServerSummary } from '@idp/contracts';
 
 export interface SaveRevision {
   readonly appName: string;
@@ -25,6 +25,8 @@ export interface DeployStore {
    * add the next revision, and record `app.spec_saved`.
    */
   save(input: SaveRevision): Promise<SaveResult>;
+  /** Servers apps can be placed on (not deleted ones), by name. */
+  servers(): Promise<ServerSummary[]>;
   /** The newest revision, or null if the app or environment is unknown. */
   latest(appName: string, environment: string): Promise<StoredRevision | null>;
 }
