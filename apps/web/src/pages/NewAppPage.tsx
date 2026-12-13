@@ -10,9 +10,16 @@ import { PageHeader } from './PageHeader.tsx';
 /** The ZIP can't be bigger than the API accepts (MAX_UPLOAD_MB, default 50). */
 const MAX_ZIP_BYTES = 50 * 1024 * 1024;
 
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${String(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function UploadStep() {
   const [name, setName] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreateAppResponse | null>(null);
@@ -103,14 +110,44 @@ function UploadStep() {
       </label>
       <label className="block text-sm">
         <span className="mb-1 block font-medium">App ZIP (package.json at the top)</span>
-        <input
-          type="file"
-          accept=".zip,application/zip"
-          onChange={(e) => {
-            setFile(e.target.files?.[0] ?? null);
+        <span
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
           }}
-          className="block w-full text-sm"
-        />
+          onDragLeave={() => {
+            setDragging(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            setFile(e.dataTransfer.files[0] ?? null);
+          }}
+          className={`flex cursor-pointer flex-col items-center gap-2 rounded-lg border-2 border-dashed px-4 py-6 text-center focus-within:ring-2 focus-within:ring-teal-600 ${
+            dragging
+              ? 'border-teal-600 bg-teal-50'
+              : 'border-slate-300 bg-slate-50 hover:bg-slate-100'
+          }`}
+        >
+          <input
+            type="file"
+            accept=".zip,application/zip"
+            onChange={(e) => {
+              setFile(e.target.files?.[0] ?? null);
+            }}
+            className="sr-only"
+          />
+          {file ? (
+            <span className="font-mono text-slate-800">
+              {file.name} <span className="text-slate-500">({formatSize(file.size)})</span>
+            </span>
+          ) : (
+            <span className="text-slate-600">Drop your ZIP here, or</span>
+          )}
+          <span className="rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-800 shadow-sm">
+            {file ? 'Choose another file' : 'Choose file'}
+          </span>
+        </span>
       </label>
       <button
         type="submit"

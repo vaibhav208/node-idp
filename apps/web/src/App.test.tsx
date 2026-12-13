@@ -338,4 +338,20 @@ describe('apps', () => {
       'An app with this name already exists',
     );
   });
+
+  it('shows the chosen file name and size, and accepts a dropped file', async () => {
+    await openUpload();
+    expect(screen.getByText('Choose file')).toBeDefined();
+    fireEvent.change(screen.getByLabelText(/App ZIP/), { target: { files: [zip] } });
+    expect(screen.getByText('app.zip')).toBeDefined();
+    expect(screen.getByText('(4 B)')).toBeDefined();
+    expect(screen.getByText('Choose another file')).toBeDefined();
+    cleanup();
+
+    await openUpload();
+    const zone = screen.getByText('Drop your ZIP here, or').parentElement;
+    if (!zone) throw new Error('no drop zone');
+    fireEvent.drop(zone, { dataTransfer: { files: [zip] } });
+    expect(screen.getByText('app.zip')).toBeDefined();
+  });
 });
