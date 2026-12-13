@@ -24,6 +24,7 @@
     "@idp/provider-github": "workspace:*",
     "@idp/telemetry": "workspace:*",
     "fastify": "catalog:",
+    "fflate": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
