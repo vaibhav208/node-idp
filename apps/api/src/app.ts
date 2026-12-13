@@ -8,6 +8,8 @@ import type { Meter } from '@idp/telemetry';
 import Fastify, { LogController } from 'fastify';
 import { createAppRoutes } from './apps/routes.ts';
 import type { AppRoutesOptions } from './apps/routes.ts';
+import { createDeletionRoutes } from './deletion/routes.ts';
+import type { DeletionRoutesOptions } from './deletion/routes.ts';
 import { createConfigRoutes } from './config/routes.ts';
 import type { ConfigRoutesOptions } from './config/routes.ts';
 import { createApplyRoutes } from './apply/routes.ts';
@@ -37,6 +39,8 @@ export interface AppOptions {
   readonly apps?: Omit<AppRoutesOptions, 'requireDeveloper' | 'requireViewer'>;
   /** Optional variables and secrets of an app's repo. */
   readonly config?: Omit<ConfigRoutesOptions, 'requireDeveloper' | 'requireViewer'>;
+  /** Deleting apps with a backup (admins). */
+  readonly deletion?: Omit<DeletionRoutesOptions, 'requireAdmin'>;
   /** Apply: create access and routes, push the workflow (admins). */
   readonly apply?: Omit<ApplyRoutesOptions, 'requireAdmin' | 'requireViewer'>;
   /** Creating and deleting servers (admins). */
@@ -125,6 +129,11 @@ export function buildApp(options: AppOptions) {
         requireDeveloper: auth.requireRole('developer'),
         requireViewer: auth.requireRole('viewer'),
       }),
+    );
+  }
+  if (options.deletion) {
+    void app.register(
+      createDeletionRoutes({ ...options.deletion, requireAdmin: auth.requireRole('admin') }),
     );
   }
   if (options.apply) {

@@ -34,6 +34,17 @@ module "artifacts" {
   expire_days             = local.artifact_retention_days
 }
 
+# Backups of deleted apps (code and configuration), kept BACKUP_RETENTION_DAYS (default 10).
+module "backups" {
+  source = "./modules/s3_bucket"
+
+  name                    = "${local.prefix}-backups-${local.account_id}-${local.region}"
+  purpose                 = "Backups of deleted apps expire after the retention period - D33"
+  force_destroy           = local.force_destroy_buckets
+  noncurrent_version_days = 1
+  expire_days             = local.backup_retention_days
+}
+
 # ---------------------------------------------------------------- network (D21)
 module "network" {
   source = "./modules/network"
@@ -133,6 +144,14 @@ module "ssm_documents" {
         Sha      = { type = "String", description = "Artifact id (content hash)", allowedPattern = "^[0-9a-f]{7,64}$" }
         Port     = { type = "String", description = "The app's port on this server (1024-65535)", allowedPattern = "^[1-9][0-9]{3,4}$" }
         MemoryMb = { type = "String", description = "PM2 memory limit in MB", allowedPattern = "^[1-9][0-9]{1,4}$" }
+      }
+    }
+    "${local.document_prefix}-RemoveApp" = {
+      description     = "IDP: remove an app from this server: PM2 process, Nginx route and /var/www/idp/<app>. Safe to re-run."
+      script          = file("${path.root}/../scripts/ssm/remove-app.sh")
+      timeout_seconds = 120
+      parameters = {
+        AppName = { type = "String", description = "App name", allowedPattern = "^[a-z][a-z0-9-]{1,18}[a-z0-9]$" }
       }
     }
     "${local.document_prefix}-Rollback" = {

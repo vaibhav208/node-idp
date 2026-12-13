@@ -828,3 +828,70 @@ describe('variables and secrets on the app page', () => {
     expect(panel.getByRole('button', { name: 'Add' })).toHaveProperty('disabled', true);
   });
 });
+
+describe('delete app panel', () => {
+  const RUN = {
+    state: 'succeeded',
+    startedAt: '2026-12-13T07:00:00.000Z',
+    steps: [
+      { id: 'backup', title: 'Back up the code and configuration', status: 'done' },
+      { id: 'database', title: 'Remove the app from the platform', status: 'done' },
+    ],
+  };
+  const base = (extra: Record<string, Handler> = {}): Record<string, Handler> => ({
+    'GET /api/pipeline/modules': () => json(200, { modules: [] }),
+    'GET /api/servers': () => json(200, { servers: [] }),
+    'GET /api/apps/hello/environments/dev': () =>
+      json(404, { error: { code: 'NOT_FOUND', message: 'none', requestId: 'r' } }),
+    'GET /api/apps/hello/config': () => json(200, { variables: [], secrets: [] }),
+    ...extra,
+  });
+  const panel = () => within(screen.getByRole('region', { name: 'Delete app' }));
+
+  it('needs the name typed, then deletes with it as confirmation and shows the backup notice', async () => {
+    const stub = stubApi(
+      ADMIN,
+      base({ 'DELETE /api/apps/hello?confirm=hello': () => json(202, RUN) }),
+    );
+    renderAt('/apps/hello');
+    const button = await screen.findByRole('button', { name: 'Delete app' });
+    expect(button).toHaveProperty('disabled', true);
+    expect(screen.getByText(/kept for 10 days/)).toBeDefined();
+    fireEvent.change(panel().getByRole('textbox'), { target: { value: 'hell' } });
+    expect(button).toHaveProperty('disabled', true);
+    fireEvent.change(panel().getByRole('textbox'), { target: { value: 'hello' } });
+    expect(button).toHaveProperty('disabled', false);
+    fireEvent.click(button);
+    expect(await panel().findByText(/^Deleted\./)).toBeDefined();
+    expect(panel().getByText('Back up the code and configuration')).toBeDefined();
+    expect(stub.calls.filter((c) => c.method === 'DELETE')).toHaveLength(1);
+  });
+
+  it('shows the API refusal', async () => {
+    stubApi(
+      ADMIN,
+      base({
+        'DELETE /api/apps/hello?confirm=hello': () =>
+          json(409, {
+            error: {
+              code: 'CONFLICT',
+              message: 'This app is already being deleted',
+              requestId: 'r',
+            },
+          }),
+      }),
+    );
+    renderAt('/apps/hello');
+    await screen.findByRole('button', { name: 'Delete app' });
+    fireEvent.change(panel().getByRole('textbox'), { target: { value: 'hello' } });
+    fireEvent.click(panel().getByRole('button', { name: 'Delete app' }));
+    expect(await screen.findByText('This app is already being deleted')).toBeDefined();
+  });
+
+  it('is not offered to non-admins', async () => {
+    stubApi(VIEWER, base());
+    renderAt('/apps/hello');
+    await screen.findByRole('region', { name: 'Variables and secrets' });
+    expect(screen.queryByRole('region', { name: 'Delete app' })).toBeNull();
+  });
+});

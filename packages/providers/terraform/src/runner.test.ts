@@ -104,6 +104,27 @@ describe('createTerraformRunner', () => {
     expect(calls.at(-1)?.args[1]).toBe('destroy');
   });
 
+  it('writes the inputs again for a destroy when given, so it works after they were removed', async () => {
+    const dir = root();
+    const { exec, calls } = fake();
+    const runner = createTerraformRunner({ repoRoot: dir, exec });
+    const file = join(dir, 'terraform/per-server/app-route/instances/hello.tfvars.json');
+    let seenAtRun = false;
+    const spy = createTerraformRunner({
+      repoRoot: dir,
+      exec: (...args) => {
+        seenAtRun = existsSync(file);
+        return exec(...args);
+      },
+    });
+    await spy.destroy({ stack: 'app-route', instance: 'hello', vars: { server: 'web-1', priority: 103 } });
+    expect(seenAtRun).toBe(true);
+    expect(existsSync(file)).toBe(false);
+    expect(calls.at(-1)?.args[1]).toBe('destroy');
+    const bad = await reasonOf(runner.destroy({ stack: 'app-route', instance: 'hello', vars: { server: 'Bad Name!', priority: 1 } }));
+    expect(bad?.reason).toBe('invalid_input');
+  });
+
   it('validates the other stacks too', async () => {
     const { exec } = fake();
     const runner = createTerraformRunner({ repoRoot: root(), exec });

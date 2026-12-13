@@ -41,6 +41,8 @@ function setup() {
       variables.delete(n);
       return Promise.resolve();
     },
+    deleteRepository: () => Promise.reject(new Error('unused')),
+    downloadArchive: () => Promise.reject(new Error('unused')),
     deleteSecret: (_r, n) => {
       secrets.delete(n);
       return Promise.resolve();

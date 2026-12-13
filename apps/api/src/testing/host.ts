@@ -5,11 +5,19 @@ const unused = () => Promise.reject(new Error('unused in this test'));
 /** The RepositoryHost methods a test that doesn't touch variables or secrets can ignore. */
 export const configHostStubs: Pick<
   RepositoryHost,
-  'listVariables' | 'listSecretNames' | 'setSecrets' | 'deleteVariable' | 'deleteSecret'
+  | 'listVariables'
+  | 'listSecretNames'
+  | 'setSecrets'
+  | 'deleteVariable'
+  | 'deleteSecret'
+  | 'deleteRepository'
+  | 'downloadArchive'
 > = {
   listVariables: unused,
   listSecretNames: unused,
   setSecrets: unused,
   deleteVariable: unused,
   deleteSecret: unused,
+  deleteRepository: unused,
+  downloadArchive: unused,
 };

@@ -29,6 +29,10 @@ export interface RepositoryHost {
   setSecrets(repo: string, secrets: Readonly<Record<string, string>>): Promise<void>;
   deleteVariable(repo: string, name: string): Promise<void>;
   deleteSecret(repo: string, name: string): Promise<void>;
+  /** Permanently delete the repository (take a backup first). */
+  deleteRepository(repo: string): Promise<void>;
+  /** The code at `ref` as a .tar.gz, for backups. Refuses archives bigger than `maxBytes`. */
+  downloadArchive(repo: string, ref: string, maxBytes: number): Promise<Uint8Array>;
 }
 
 export interface CreateRepositoryRequest {

@@ -37,7 +37,7 @@ locals {
   public_keys = [
     "IDP_NAME_PREFIX", "AWS_AUTH_METHOD", "AWS_ACCOUNT_ID", "AWS_REGION", "AWS_PROFILE", "AWS_ACCESS_KEY_ID",
     "VPC_CIDR", "AZ_COUNT", "NAT_MODE", "NAT_INSTANCE_TYPE", "NAT_AZ_INDEX", "ALB_ENABLED", "INGRESS_CIDRS",
-    "FORCE_DESTROY_BUCKETS", "ARTIFACT_RETENTION_DAYS", "BUDGET_MONTHLY_USD", "BUDGET_ALERT_EMAIL",
+    "FORCE_DESTROY_BUCKETS", "ARTIFACT_RETENTION_DAYS", "BACKUP_RETENTION_DAYS", "BUDGET_MONTHLY_USD", "BUDGET_ALERT_EMAIL",
   ]
 
   # Defaults match .env.example.
@@ -53,6 +53,7 @@ locals {
     ALB_ENABLED             = "true"
     FORCE_DESTROY_BUCKETS   = "true"
     ARTIFACT_RETENTION_DAYS = "90"
+    BACKUP_RETENTION_DAYS   = "10"
     BUDGET_MONTHLY_USD      = "10"
   }
 
@@ -77,6 +78,7 @@ locals {
   ingress_cidrs           = compact([for c in split(",", lookup(local.cfg, "INGRESS_CIDRS", "")) : trimspace(c)])
   force_destroy_buckets   = lower(local.cfg.FORCE_DESTROY_BUCKETS) == "true"
   artifact_retention_days = try(tonumber(local.cfg.ARTIFACT_RETENTION_DAYS), 0)
+  backup_retention_days   = try(tonumber(local.cfg.BACKUP_RETENTION_DAYS), 0)
   budget_usd              = try(tonumber(local.cfg.BUDGET_MONTHLY_USD), -1)
   budget_email            = lookup(local.cfg, "BUDGET_ALERT_EMAIL", "")
 
@@ -145,6 +147,10 @@ resource "terraform_data" "config_check" {
     precondition {
       condition     = contains(["true", "false"], lower(local.cfg.FORCE_DESTROY_BUCKETS))
       error_message = "FORCE_DESTROY_BUCKETS must be true or false."
+    }
+    precondition {
+      condition     = local.backup_retention_days >= 1 && floor(local.backup_retention_days) == local.backup_retention_days
+      error_message = "BACKUP_RETENTION_DAYS must be a whole number of days, 1 or more."
     }
     precondition {
       condition     = local.artifact_retention_days >= 1 && floor(local.artifact_retention_days) == local.artifact_retention_days

@@ -38,6 +38,13 @@ import { startTelemetry } from '@idp/telemetry';
 import packageJson from '../package.json' with { type: 'json' };
 import { buildApp } from './app.ts';
 import { createPrismaConfigStore } from './config/prisma-store.ts';
+import {
+  createBackupWriter,
+  createRemoteDocument,
+  createScriptRunner,
+} from './deletion/adapters.ts';
+import { createPrismaDeletionStore } from './deletion/prisma-store.ts';
+import { createDeletionService } from './deletion/service.ts';
 import { createApplyService } from './apply/service.ts';
 import { createPrismaApplyStore } from './apply/prisma-store.ts';
 import { createPrismaAppStore } from './apps/prisma-store.ts';
@@ -151,6 +158,7 @@ async function main(): Promise<void> {
     logger.warn('GITHUB_PLATFORM_REPO or MODULES_REF not set: saving deploy settings is disabled');
   }
   // Server management needs the AWS account and region (the AWS keys themselves stay with tf.sh).
+  const runner = createTerraformRunner({ repoRoot: REPO_ROOT, logger });
   let servers;
   let apply;
   const { AWS_ACCOUNT_ID: awsAccountId, AWS_REGION: awsRegion } = config.aws;
@@ -158,7 +166,6 @@ async function main(): Promise<void> {
     const store = createPrismaServerStore(prisma, { awsAccountId, region: awsRegion });
     const interrupted = await store.failInterrupted();
     if (interrupted > 0) logger.warn({ interrupted }, 'marked interrupted server work as failed');
-    const runner = createTerraformRunner({ repoRoot: REPO_ROOT, logger });
     servers = {
       store,
       service: createServerService({
@@ -187,6 +194,22 @@ async function main(): Promise<void> {
   } else {
     logger.warn('AWS_ACCOUNT_ID or AWS_REGION not set: creating servers is disabled');
   }
+  // Deleting an app needs the repo host, Terraform and the AWS scripts.
+  let deletion;
+  if (apps && servers) {
+    const scripts = createScriptRunner(REPO_ROOT);
+    deletion = {
+      service: createDeletionService({
+        store: createPrismaDeletionStore(prisma),
+        runner,
+        host: apps.host,
+        remote: createRemoteDocument(scripts),
+        writeBackup: createBackupWriter(scripts),
+        logger,
+        retentionDays: config.aws.BACKUP_RETENTION_DAYS,
+      }),
+    };
+  }
   const app = buildApp({
     logger,
     version: packageJson.version,
@@ -196,6 +219,7 @@ async function main(): Promise<void> {
     ...(servers ? { servers } : {}),
     ...(apps ? { config: { host: apps.host, store: createPrismaConfigStore(prisma) } } : {}),
     ...(apply ? { apply } : {}),
+    ...(deletion ? { deletion } : {}),
     checkDatabase: async () => {
       await prisma.$queryRaw`SELECT 1`;
     },

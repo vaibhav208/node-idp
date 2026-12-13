@@ -246,6 +246,46 @@ export function createGitHubRepositories(options: GitHubRepositoriesOptions): Re
       await call('DELETE', `${repoPath(repo)}/actions/variables/${encodeURIComponent(name)}`);
     },
 
+    async deleteRepository(repo) {
+      await call('DELETE', repoPath(repo));
+    },
+
+    async downloadArchive(repo, ref, maxBytes) {
+      checked(BRANCH, ref, 'ref');
+      let response: Response;
+      try {
+        response = await doFetch(`${base}${repoPath(repo)}/tarball/${ref}`, {
+          headers: {
+            authorization: `Bearer ${await options.auth.token()}`,
+            accept: 'application/vnd.github+json',
+            'x-github-api-version': '2022-11-28',
+            'user-agent': 'node-idp',
+          },
+          redirect: 'follow',
+          signal: AbortSignal.timeout((options.timeoutMs ?? 20_000) * 6),
+        });
+      } catch {
+        throw new RepositoryHostError('upstream', 'GitHub archive download failed');
+      }
+      if (!response.ok) {
+        throw new RepositoryHostError(
+          response.status === 404
+            ? 'not_found'
+            : response.status === 403
+              ? 'forbidden'
+              : 'upstream',
+          `GitHub archive download failed (HTTP ${String(response.status)})`,
+        );
+      }
+      const declared = Number(response.headers.get('content-length') ?? '0');
+      if (declared > maxBytes)
+        throw new RepositoryHostError('upstream', 'the repository is too large to back up');
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.byteLength > maxBytes)
+        throw new RepositoryHostError('upstream', 'the repository is too large to back up');
+      return bytes;
+    },
+
     async deleteSecret(repo, name) {
       checked(VARIABLE, name, 'secret name');
       await call('DELETE', `${repoPath(repo)}/actions/secrets/${encodeURIComponent(name)}`);

@@ -315,6 +315,38 @@ describe('secrets and variable lists', () => {
   });
 });
 
+describe('deleteRepository and downloadArchive', () => {
+  it('deletes the repo by name, and rejects odd names before any call', async () => {
+    const { host, calls } = make(() => ({ status: 204 }));
+    await host.deleteRepository('hello');
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'DELETE /repos/node-idp-apps/hello',
+    ]);
+    expect((await reasonOf(host.deleteRepository('../other')))?.reason).toBe('upstream');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('downloads the tarball bytes, refuses oversized ones and maps a missing repo', async () => {
+    const bytes = new Uint8Array([31, 139, 8, 0, 1, 2, 3]);
+    const f = (status: number) =>
+      createGitHubRepositories({
+        org: 'node-idp-apps',
+        auth,
+        fetch: () => Promise.resolve(new Response(status === 200 ? bytes : null, { status })),
+      });
+    expect([...(await f(200).downloadArchive('hello', 'main', 100))]).toEqual([...bytes]);
+    expect((await reasonOf(f(200).downloadArchive('hello', 'main', 3)))?.message).toContain(
+      'too large',
+    );
+    expect((await reasonOf(f(404).downloadArchive('hello', 'main', 100)))?.reason).toBe(
+      'not_found',
+    );
+    expect((await reasonOf(f(200).downloadArchive('hello', 'main; rm', 100)))?.reason).toBe(
+      'upstream',
+    );
+  });
+});
+
 describe('GitHub App auth', () => {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();

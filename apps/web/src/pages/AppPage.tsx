@@ -13,6 +13,7 @@ import {
 } from '../api/client.ts';
 import type { EnvironmentInput } from '../api/client.ts';
 import { useUser } from '../auth/AuthContext.tsx';
+import { DeletePanel } from '../pipeline/DeletePanel.tsx';
 import { ConfigPanel } from '../pipeline/ConfigPanel.tsx';
 import { ApplyPanel } from '../pipeline/ApplyPanel.tsx';
 import { Builder, newEntry } from '../pipeline/Builder.tsx';
@@ -280,6 +281,7 @@ export function AppPage() {
       {roleAtLeast(user.role, 'admin') && (revision !== null || saved !== null) ? (
         <ApplyPanel key={env} app={name} env={env} />
       ) : null}
+      {roleAtLeast(user.role, 'admin') ? <DeletePanel app={name} /> : null}
     </>
   );
 }

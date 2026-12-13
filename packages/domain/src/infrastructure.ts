@@ -19,7 +19,13 @@ export type StackOutputs = Readonly<Record<string, string>>;
  */
 export interface InfrastructureRunner {
   apply(request: StackRequest): Promise<StackOutputs>;
-  destroy(request: Pick<StackRequest, 'stack' | 'instance'>): Promise<void>;
+  /**
+   * `vars` are optional: pass them when the stack's inputs may no longer be on disk
+   * (a destroy needs the same required inputs as the apply that created it).
+   */
+  destroy(
+    request: Pick<StackRequest, 'stack' | 'instance'> & Partial<Pick<StackRequest, 'vars'>>,
+  ): Promise<void>;
 }
 
 export type InfrastructureErrorReason =

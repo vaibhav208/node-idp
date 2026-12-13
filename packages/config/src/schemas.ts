@@ -97,6 +97,7 @@ export const awsEnv = z.object({
     .string()
     .regex(/^[a-z]{2}-[a-z]+-\d$/)
     .optional(),
+  BACKUP_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(10),
 });
 
 export type AppEnv = z.output<typeof appEnv>;

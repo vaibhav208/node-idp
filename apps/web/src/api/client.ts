@@ -302,3 +302,25 @@ export function deleteAppConfig(
     okStatuses: [204],
   });
 }
+
+/** DELETE /apps/:name (admin): backs the app up, removes it everywhere, deletes the repo. */
+export function deleteApp(app: string, confirm: string): Promise<ApplyRun> {
+  return request(`/apps/${encodeURIComponent(app)}?confirm=${encodeURIComponent(confirm)}`, {
+    method: 'DELETE',
+    parser: applyRunResponse,
+    okStatuses: [202],
+  });
+}
+
+/** GET /apps/:name/deletion: progress of the deletion; null if none ran since the API started. */
+export async function getDeletion(app: string, signal?: AbortSignal): Promise<ApplyRun | null> {
+  try {
+    return await request(`/apps/${encodeURIComponent(app)}/deletion`, {
+      parser: applyRunResponse,
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}

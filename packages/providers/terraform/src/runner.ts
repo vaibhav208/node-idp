@@ -118,8 +118,20 @@ export function createTerraformRunner(options: TerraformRunnerOptions): Infrastr
       return parseOutputs(out);
     },
 
-    async destroy({ stack, instance }) {
+    async destroy({ stack, instance, vars }) {
       check(stack, instance);
+      if (vars !== undefined) {
+        const parsed = STACK_INPUTS[stack].safeParse(vars);
+        if (!parsed.success) {
+          const keys = [...new Set(parsed.error.issues.map((i) => i.path.join('.') || '(root)'))];
+          throw new InfrastructureError('invalid_input', `invalid inputs: ${keys.join(', ')}`);
+        }
+        mkdirSync(instancesDir(stack), { recursive: true });
+        writeFileSync(
+          join(instancesDir(stack), `${instance}.tfvars.json`),
+          `${JSON.stringify(parsed.data, null, 2)}\n`,
+        );
+      }
       options.logger?.info({ stack, instance }, 'terraform destroy');
       await tf('destroy', stack, instance, ['-auto-approve', '-input=false', '-no-color']);
       rmSync(join(instancesDir(stack), `${instance}.tfvars.json`), { force: true });

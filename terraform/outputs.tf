@@ -21,6 +21,10 @@ output "artifacts_bucket" {
   value = module.artifacts.name
 }
 
+output "backups_bucket" {
+  value = module.backups.name
+}
+
 output "vpc_id" {
   value = module.network.vpc_id
 }
