@@ -6,6 +6,8 @@ Upload a Node.js app as a ZIP, arrange its CI/CD by drag and drop, choose a serv
 - pushes a generated GitHub Actions workflow;
 - deploys the app to EC2 with **PM2** behind **Nginx**, through **AWS Systems Manager** (no SSH).
 
+> **Read the story:** [Building a Self-Service Deploy Platform for Node.js on EC2: A Platform Engineer's Notes](https://medium.com/@vaibhav.20555/building-a-self-service-deploy-platform-for-node-js-on-ec2-a-platform-engineers-notes-c76e19a03b14) (Medium).
+
 > **Want to run it?** Follow [`STEPS.md`](STEPS.md): accounts, `.env`, one command to host it on AWS, first app, teardown, troubleshooting.
 
 > **Status:** the platform works end to end on a real AWS account: upload a ZIP, build the pipeline, create a server, Apply, open the app from the Apps page, roll back, read logs, change runtime settings, delete the app (with a 10-day backup). The design and every decision are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); build history in [`PROJECT_STEPS.md`](PROJECT_STEPS.md).
@@ -16,6 +18,21 @@ Upload a Node.js app as a ZIP, arrange its CI/CD by drag and drop, choose a serv
 - **No static keys in CI:** one IAM role per app environment, trusted only for a pinned reusable workflow.
 - **No SSH:** every remote change is a versioned, parameter-validated SSM Document.
 - **Everything in `.env`:** nothing account-, org- or region-specific is hardcoded, so you can run it in your own AWS account and GitHub org.
+
+## How it fits together
+
+| Part | What it does |
+|---|---|
+| **Web, API, worker, Postgres** | React UI, Fastify API, and a worker that relays outbox events to a queue and writes the audit trail |
+| **GitHub OAuth** | Sign-in, limited to members of your GitHub org (roles: viewer, developer, admin) |
+| **GitHub App** | Creates app repos, commits code, sets variables and secrets |
+| **GitHub OIDC** | Keyless deploys: one IAM role per app environment, trusted only for one repo, environment and pinned workflow |
+| **AWS Systems Manager** | Every server change is a versioned, parameter-validated document; no SSH, port 22 closed |
+| **EC2 + PM2 + Nginx** | App servers in private subnets; releases in `releases/<sha>`, rollback = switch the `current` symlink |
+| **NAT instance** | Private servers reach the internet through one small EC2 instance with `iptables` masquerading (about $3/month instead of $35+ for a NAT gateway). `NAT_MODE=instance\|gateway\|none` |
+| **ALB** | One door: apps at `/<app>/`, and the platform UI, API and Grafana on `:8080`, limited to `PLATFORM_INGRESS_CIDRS` (plain HTTP) |
+| **Monitoring** | Grafana (at `/grafana/`), Loki, Alloy, Telegraf, InfluxDB 3 |
+| **Terraform** | One root for shared infrastructure; thin per-server and per-app stacks over shared modules |
 
 ## What you need
 
@@ -36,7 +53,8 @@ pnpm install && pnpm check      # format, lint, typecheck, unit tests, dependenc
 pnpm db:up && pnpm db:migrate   # local Postgres 18 on 127.0.0.1, then the schema
 
 # Option A: host it on AWS with ONE command (infra, platform host, API, worker, UI, monitoring)
-bash scripts/idp-up.sh         # prints the address (ALB, your IP only); or: bash scripts/idp-open.sh (SSM tunnel)
+bash scripts/idp-up.sh         # prints the address (ALB, your IP only): UI at /, Grafana at /grafana/
+                               # no public door? bash scripts/idp-open.sh [--grafana] (SSM tunnel)
 bash scripts/idp-down.sh       # removes everything again (asks for the account ID once)
 
 # Option B: run it on your machine
@@ -53,7 +71,7 @@ pnpm start:worker               # outbox relay and audit handlers
 2. The **Apps** page lists every app with its URL once applied. The app page shows status, pipeline runs, logs, runtime settings, a rollback button and the delete panel.
 3. Roles: org members start as `viewer`, org owners as `admin`; an admin promotes `developer`s on the Users page.
 
-Optional: `pnpm obs:init && pnpm obs:up` starts Grafana, Loki, Alloy, Telegraf and InfluxDB (dashboard *IDP overview*). `pnpm db:backup` dumps the platform's own database (`scripts/db-backup.sh` can list and restore).
+On the hosted platform Grafana is already running at `<address>/grafana/`. Locally, `pnpm obs:init && pnpm obs:up` starts Grafana (http://127.0.0.1:3001/grafana/), Loki, Alloy, Telegraf and InfluxDB (dashboard *IDP overview*). `pnpm db:backup` dumps the platform's own database (`scripts/db-backup.sh` can list and restore).
 
 ## Repository layout
 
