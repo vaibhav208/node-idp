@@ -8,8 +8,9 @@ Without these settings the API still runs; `POST /apps` simply isn't available (
 
 1. GitHub → org **node-idp-apps** → Settings → Developer settings → GitHub Apps → **New GitHub App**.
 2. Name: anything unique (e.g. `node-idp-platform`). Homepage URL: the platform repo URL. Untick **Webhook → Active**.
-3. **Repository permissions** (these are the starting set; the first live run will confirm them):
-   - Administration: Read and write (create repos, environments)
+3. **Repository permissions** (verified by a real run on 2026-12-13, except that Variables was missing and had to be added afterwards; try dropping Administration later and re-run the check):
+   - Administration: Read and write
+   - Repository creation: Read and write (create repos in the org)
    - Contents: Read and write (push code)
    - Actions: Read and write (OIDC subject template)
    - Variables: Read and write (repo variables)
@@ -25,6 +26,8 @@ Without these settings the API still runs; `POST /apps` simply isn't available (
 7. App page → **Install App** → install on the org, choosing **All repositories** (it must reach repos that don't exist yet). The installation ID is the number at the end of the URL of the installation's settings page (`.../settings/installations/<id>`).
 8. Fill `.env` (values only, no notes after them): `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`, and keep `GITHUB_APP_PRIVATE_KEY_FILE=.secrets/github-app.pem`.
 9. Restart the API (`pnpm start:api`). It should no longer log "GitHub App not configured".
+
+If you change the App's permissions later, GitHub asks the org owner to **accept** the new permissions on the installation page; until then calls fail with 403.
 
 Never paste the key's contents anywhere (chat, issues, logs).
 
