@@ -48,6 +48,7 @@ describe('sessionEnv', () => {
     expect(loadConfig({ session: sessionEnv }, session).session).toEqual({
       ...session,
       SESSION_TTL_HOURS: 8,
+      RATE_LIMIT_PER_MIN: 300,
       IDP_PUBLIC_URL: 'http://127.0.0.1:5173',
     });
   });
