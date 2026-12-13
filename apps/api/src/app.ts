@@ -13,6 +13,8 @@ import type { DeletionRoutesOptions } from './deletion/routes.ts';
 import { createConfigRoutes } from './config/routes.ts';
 import type { ConfigRoutesOptions } from './config/routes.ts';
 import { createApplyRoutes } from './apply/routes.ts';
+import { createOperateRoutes } from './operate/routes.ts';
+import type { OperateRoutesOptions } from './operate/routes.ts';
 import type { ApplyRoutesOptions } from './apply/routes.ts';
 import { createAuth } from './auth/routes.ts';
 import { createServerRoutes } from './servers/routes.ts';
@@ -43,6 +45,8 @@ export interface AppOptions {
   readonly deletion?: Omit<DeletionRoutesOptions, 'requireAdmin'>;
   /** Apply: create access and routes, push the workflow (admins). */
   readonly apply?: Omit<ApplyRoutesOptions, 'requireAdmin' | 'requireViewer'>;
+  /** Status and rollback of running apps. */
+  readonly operate?: Omit<OperateRoutesOptions, 'requireAdmin' | 'requireViewer'>;
   /** Creating and deleting servers (admins). */
   readonly servers?: Omit<ServerRoutesOptions, 'requireAdmin'>;
   /** Deploy settings per environment (needs the pipeline catalogue). */
@@ -140,6 +144,15 @@ export function buildApp(options: AppOptions) {
     void app.register(
       createApplyRoutes({
         ...options.apply,
+        requireAdmin: auth.requireRole('admin'),
+        requireViewer: auth.requireRole('viewer'),
+      }),
+    );
+  }
+  if (options.operate) {
+    void app.register(
+      createOperateRoutes({
+        ...options.operate,
         requireAdmin: auth.requireRole('admin'),
         requireViewer: auth.requireRole('viewer'),
       }),

@@ -313,6 +313,8 @@ describe('app page (pipeline builder)', () => {
     const stub = stubApi(user, {
       'GET /api/pipeline/modules': () => json(200, { modules: MODULES }),
       'GET /api/apps/hello/runs': () => json(200, { runs: [] }),
+      'GET /api/apps/hello/environments/dev/status': () =>
+        json(200, { state: 'unknown', url: null, statusCode: null, checkedAt: 'x' }),
       'GET /api/apps/hello/config': () => json(200, { variables: [], secrets: [] }),
       'GET /api/apps/hello/environments/dev': notFound,
       ...routes,
@@ -516,6 +518,8 @@ describe('apply panel', () => {
   const routes = (extra: Record<string, Handler> = {}): Record<string, Handler> => ({
     'GET /api/pipeline/modules': () => json(200, { modules: [] }),
     'GET /api/apps/hello/runs': () => json(200, { runs: [] }),
+    'GET /api/apps/hello/environments/dev/status': () =>
+      json(200, { state: 'unknown', url: null, statusCode: null, checkedAt: 'x' }),
     'GET /api/apps/hello/config': () => json(200, { variables: [], secrets: [] }),
     'GET /api/servers': () => json(200, { servers: [] }),
     'GET /api/apps/hello/environments/dev': () =>
@@ -619,6 +623,7 @@ describe('new app wizard (one page)', () => {
     'PUT /api/apps/my-app/environments/dev': () =>
       json(200, { environment: 'dev', revision: 1, spec: SPEC, workflow: 'w' }),
     'PUT /api/apps/my-app/config': () => json(200, { variables: [], secrets: [] }),
+    'PUT /api/apps/my-app/environments/dev/runtime-config': () => json(200, { items: [] }),
     'POST /api/apps/my-app/environments/dev/apply': () => json(202, RUN),
     ...extra,
   });
@@ -657,10 +662,24 @@ describe('new app wizard (one page)', () => {
     timing.pollMs = 1;
     const stub = await open(ADMIN);
     await fillBasics();
-    fireEvent.change(screen.getByPlaceholderText('API_URL'), { target: { value: 'API_KEY' } });
-    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'secret' } });
-    fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'hunter2-secret' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    // Two editors: build-time (CI) first, then settings for the running app.
+    fireEvent.change(screen.getAllByPlaceholderText('API_URL')[0] as Element, {
+      target: { value: 'API_KEY' },
+    });
+    fireEvent.change(screen.getAllByLabelText('Type')[0] as Element, {
+      target: { value: 'secret' },
+    });
+    fireEvent.change(screen.getAllByLabelText('Value')[0] as Element, {
+      target: { value: 'hunter2-secret' },
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add' })[0] as Element);
+    fireEvent.change(screen.getAllByPlaceholderText('API_URL')[1] as Element, {
+      target: { value: 'LOG_LEVEL' },
+    });
+    fireEvent.change(screen.getAllByLabelText('Value')[1] as Element, {
+      target: { value: 'debug' },
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add' })[1] as Element);
     // The preview POST is allowed; nothing that creates or writes happened yet.
     const writes = () =>
       stub.calls
@@ -674,6 +693,7 @@ describe('new app wizard (one page)', () => {
       'POST /api/apps?name=my-app',
       'PUT /api/apps/my-app/environments/dev',
       'PUT /api/apps/my-app/config',
+      'PUT /api/apps/my-app/environments/dev/runtime-config',
       'POST /api/apps/my-app/environments/dev/apply',
     ]);
     const config = stub.calls.find(
@@ -682,6 +702,11 @@ describe('new app wizard (one page)', () => {
     expect(JSON.parse(config?.body ?? '{}')).toEqual({
       variables: {},
       secrets: { API_KEY: 'hunter2-secret' },
+    });
+    const runtimeCall = stub.calls.find((c) => c.url.endsWith('/runtime-config'));
+    expect(JSON.parse(runtimeCall?.body ?? '{}')).toEqual({
+      variables: { LOG_LEVEL: 'debug' },
+      secrets: {},
     });
     // The secret value is only ever in that one request.
     expect(stub.calls.filter((c) => c.body.includes('hunter2-secret'))).toHaveLength(1);
@@ -783,9 +808,11 @@ describe('new app wizard (one page)', () => {
 
   it('rejects secret names with a reserved prefix', async () => {
     await open(ADMIN);
-    fireEvent.change(screen.getByPlaceholderText('API_URL'), { target: { value: 'IDP_X' } });
-    fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'v' } });
-    expect(screen.getByRole('button', { name: 'Add' })).toHaveProperty('disabled', true);
+    fireEvent.change(screen.getAllByPlaceholderText('API_URL')[0] as Element, {
+      target: { value: 'IDP_X' },
+    });
+    fireEvent.change(screen.getAllByLabelText('Value')[0] as Element, { target: { value: 'v' } });
+    expect(screen.getAllByRole('button', { name: 'Add' })[0]).toHaveProperty('disabled', true);
   });
 
   it('keeps viewers out of the page', async () => {
@@ -802,6 +829,8 @@ describe('variables and secrets on the app page', () => {
     'GET /api/apps/hello/environments/dev': () =>
       json(404, { error: { code: 'NOT_FOUND', message: 'none', requestId: 'r' } }),
     'GET /api/apps/hello/runs': () => json(200, { runs: [] }),
+    'GET /api/apps/hello/environments/dev/status': () =>
+      json(200, { state: 'unknown', url: null, statusCode: null, checkedAt: 'x' }),
     'GET /api/apps/hello/config': () =>
       json(200, { variables: [{ name: 'LOG_LEVEL', value: 'debug' }], secrets: ['DB_PASSWORD'] }),
     ...extra,
@@ -865,6 +894,8 @@ describe('delete app panel', () => {
     'GET /api/apps/hello/environments/dev': () =>
       json(404, { error: { code: 'NOT_FOUND', message: 'none', requestId: 'r' } }),
     'GET /api/apps/hello/runs': () => json(200, { runs: [] }),
+    'GET /api/apps/hello/environments/dev/status': () =>
+      json(200, { state: 'unknown', url: null, statusCode: null, checkedAt: 'x' }),
     'GET /api/apps/hello/config': () => json(200, { variables: [], secrets: [] }),
     ...extra,
   });

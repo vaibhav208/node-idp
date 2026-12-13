@@ -2,6 +2,8 @@
 // schemas in @idp/contracts, so a contract change shows up as a type error
 // here and a mismatch at runtime becomes a clear ApiError, never bad data.
 import {
+  appStatusResponse,
+  rollbackResponse,
   pipelineRunsResponse,
   runtimeConfigResponse,
   appConfigResponse,
@@ -21,6 +23,8 @@ import {
   userListResponse,
 } from '@idp/contracts';
 import type {
+  AppStatusResponse,
+  RollbackResponse,
   PipelineRunsResponse,
   PutRuntimeConfigRequest,
   RuntimeConfigResponse,
@@ -368,5 +372,23 @@ export function getPipelineRuns(app: string, signal?: AbortSignal): Promise<Pipe
   return request(`/apps/${encodeURIComponent(app)}/runs`, {
     parser: pipelineRunsResponse,
     signal,
+  });
+}
+
+/** GET .../status: is the app answering at its URL? */
+export function getAppStatus(
+  app: string,
+  env: string,
+  signal?: AbortSignal,
+): Promise<AppStatusResponse> {
+  return request(`${envPath(app, env)}/status`, { parser: appStatusResponse, signal });
+}
+
+/** POST .../rollback (admin): switch the environment back to the previous release. */
+export function rollbackApp(app: string, env: string): Promise<RollbackResponse> {
+  return request(`${envPath(app, env)}/rollback`, {
+    method: 'POST',
+    body: {},
+    parser: rollbackResponse,
   });
 }

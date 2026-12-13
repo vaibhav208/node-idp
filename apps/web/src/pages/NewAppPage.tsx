@@ -12,6 +12,7 @@ import {
   listServers,
   previewEnvironment,
   putAppConfig,
+  putRuntimeConfig,
   saveEnvironment,
   startApply,
   getApply,
@@ -43,16 +44,17 @@ function formatSize(bytes: number): string {
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-type StepId = 'repo' | 'server' | 'save' | 'config' | 'apply';
+type StepId = 'repo' | 'server' | 'save' | 'config' | 'runtime' | 'apply';
 type StepState = 'pending' | 'running' | 'done' | 'failed' | 'skipped';
 const STEP_TITLES: Record<StepId, string> = {
   repo: 'Create the GitHub repository with your code',
   server: 'Create the server',
   save: 'Save the pipeline and deploy settings',
   config: 'Save variables and secrets',
+  runtime: 'Save runtime settings',
   apply: 'Apply: deploy role, route, workflow and first run',
 };
-const STEP_ORDER: StepId[] = ['repo', 'server', 'save', 'config', 'apply'];
+const STEP_ORDER: StepId[] = ['repo', 'server', 'save', 'config', 'runtime', 'apply'];
 
 function Section({
   number,
@@ -102,6 +104,7 @@ export function NewAppPage() {
   const [memoryMb, setMemoryMb] = useState(256);
   // 4. Variables and secrets (optional)
   const [config, setConfig] = useState<ConfigItem[]>([]);
+  const [runtime, setRuntime] = useState<ConfigItem[]>([]);
   // 5. Review
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   // Running
@@ -110,6 +113,7 @@ export function NewAppPage() {
     server: 'pending',
     save: 'pending',
     config: 'pending',
+    runtime: 'pending',
     apply: 'pending',
   });
   const [running, setRunning] = useState(false);
@@ -263,6 +267,20 @@ export function NewAppPage() {
       } else {
         set('config', 'skipped');
       }
+      if (runtime.length > 0) {
+        await run('runtime', async () => {
+          const pick = (kind: 'variable' | 'secret') =>
+            Object.fromEntries(
+              runtime.filter((c) => c.kind === kind).map((c) => [c.name, c.value ?? '']),
+            );
+          await putRuntimeConfig(name, env, {
+            variables: pick('variable'),
+            secrets: pick('secret'),
+          });
+        });
+      } else {
+        set('runtime', 'skipped');
+      }
       if (isAdmin) {
         await run('apply', async () => {
           let run = await startApply(name, env);
@@ -295,6 +313,7 @@ export function NewAppPage() {
   const lockServer = running || steps.server === 'done';
   const lockSettings = running || steps.save === 'done';
   const lockConfig = running || steps.config === 'done';
+  const lockRuntime = running || steps.runtime === 'done';
   const started = running || STEP_ORDER.some((s) => steps[s] !== 'pending');
 
   return (
@@ -512,6 +531,24 @@ export function NewAppPage() {
               setConfig((list) => list.filter((c) => c !== item));
             }}
           />
+          <h3 className="mb-1 mt-6 text-sm font-semibold">Runtime settings for the running app</h3>
+          <p className="mb-3 text-sm text-slate-600">
+            Environment variables the app itself receives (secrets are encrypted). They reach the
+            server on each deploy. PORT and NODE_ENV are set by the platform.
+          </p>
+          <ConfigEditor
+            items={runtime}
+            disabled={lockRuntime}
+            onAdd={(item) => {
+              setRuntime((list) => [
+                ...list.filter((c) => !(c.kind === item.kind && c.name === item.name)),
+                item,
+              ]);
+            }}
+            onRemove={(item) => {
+              setRuntime((list) => list.filter((c) => c !== item));
+            }}
+          />
         </Section>
 
         <Section number={5} title="Review and create">
@@ -549,6 +586,7 @@ export function NewAppPage() {
           <p className="mt-3 text-sm text-slate-600">
             Creating will: make the GitHub repo{creatingServer ? ', create the server' : ''}, save
             the settings{config.length > 0 ? ', store the variables and secrets' : ''}
+            {runtime.length > 0 ? ', save the runtime settings' : ''}
             {isAdmin
               ? ' and apply (deploy role, route, workflow, first run).'
               : '. An admin applies it afterwards.'}

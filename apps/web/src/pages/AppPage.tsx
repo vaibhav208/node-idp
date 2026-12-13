@@ -15,6 +15,7 @@ import type { EnvironmentInput } from '../api/client.ts';
 import { useUser } from '../auth/AuthContext.tsx';
 import { DeletePanel } from '../pipeline/DeletePanel.tsx';
 import { ConfigPanel } from '../pipeline/ConfigPanel.tsx';
+import { OperatePanel } from '../pipeline/OperatePanel.tsx';
 import { RunsPanel } from '../pipeline/RunsPanel.tsx';
 import { RuntimePanel } from '../pipeline/RuntimePanel.tsx';
 import { ApplyPanel } from '../pipeline/ApplyPanel.tsx';
@@ -290,6 +291,14 @@ export function AppPage() {
           <span className="text-sm text-slate-500">Viewers can look but not save.</span>
         ) : null}
       </div>
+      {revision !== null && envValid ? (
+        <OperatePanel
+          key={`op-${env}`}
+          app={name}
+          env={env}
+          isAdmin={roleAtLeast(user.role, 'admin')}
+        />
+      ) : null}
       <RunsPanel app={name} />
       <ConfigPanel app={name} canEdit={canSave} />
       {revision !== null && envValid ? (

@@ -76,6 +76,25 @@ export const pipelineRunsResponse = z.object({
   ),
 });
 export type PipelineRunsResponse = z.infer<typeof pipelineRunsResponse>;
+/** Roll an environment back to the release before the current one, or to a known release. */
+export const rollbackRequest = z.object({
+  toSha: z
+    .string()
+    .regex(/^([0-9a-f]{7,64}|previous)$/)
+    .default('previous'),
+});
+export const rollbackResponse = z.object({ toSha: z.string(), finishedAt: z.string() });
+export type RollbackRequest = z.infer<typeof rollbackRequest>;
+export type RollbackResponse = z.infer<typeof rollbackResponse>;
+
+/** Is the app answering at its URL right now (a plain GET, checked by the API). */
+export const appStatusResponse = z.object({
+  state: z.enum(['up', 'down', 'unknown']),
+  url: z.url().nullable(),
+  statusCode: z.number().int().nullable(),
+  checkedAt: z.string(),
+});
+export type AppStatusResponse = z.infer<typeof appStatusResponse>;
 export const appConfigParams = z.object({ name: appName });
 export const appConfigItemParams = z.object({
   name: appName,

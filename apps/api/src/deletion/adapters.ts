@@ -152,3 +152,33 @@ export function createRuntimeEnv(run: ScriptRunner): RuntimeEnv {
     },
   };
 }
+
+/** Rolls an app back on one server with the IDP-Rollback document (fixed arguments, validated). */
+export function createRollbackRunner(
+  run: ScriptRunner,
+): (server: string, app: string, toSha: string) => Promise<void> {
+  return async (server, app, toSha) => {
+    if (!SERVER.test(server)) throw new Error('invalid server name');
+    if (!APP.test(app)) throw new Error('invalid app name');
+    if (!/^([0-9a-f]{7,64}|previous)$/.test(toSha)) throw new Error('invalid release');
+    await run(
+      'scripts/ssm-run.sh',
+      ['-s', server, '-d', 'Rollback', '-p', `AppName=${app}`, '-p', `ToSha=${toSha}`, '-w', '300'],
+      6 * 60_000,
+    );
+  };
+}
+
+/** One GET with a short timeout and no redirects followed; the HTTP status, or null. */
+export async function probeUrl(url: string): Promise<number | null> {
+  try {
+    const response = await fetch(url, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(5000),
+    });
+    await response.body?.cancel();
+    return response.status;
+  } catch {
+    return null;
+  }
+}

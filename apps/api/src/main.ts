@@ -41,11 +41,15 @@ import { createPrismaConfigStore } from './config/prisma-store.ts';
 import {
   createBackupWriter,
   createRemoteDocument,
+  createRollbackRunner,
   createRuntimeEnv,
+  probeUrl,
   createScriptRunner,
 } from './deletion/adapters.ts';
 import { createPrismaDeletionStore } from './deletion/prisma-store.ts';
 import { createDeletionService } from './deletion/service.ts';
+import { createPrismaOperateStore } from './operate/prisma-store.ts';
+import { createOperateService } from './operate/service.ts';
 import { createApplyService } from './apply/service.ts';
 import { createPrismaApplyStore } from './apply/prisma-store.ts';
 import { createPrismaAppStore } from './apps/prisma-store.ts';
@@ -232,6 +236,21 @@ async function main(): Promise<void> {
         }
       : {}),
     ...(apply ? { apply } : {}),
+    ...(servers
+      ? {
+          operate: {
+            service: createOperateService({
+              store: createPrismaOperateStore(prisma),
+              rollback: createRollbackRunner(createScriptRunner(REPO_ROOT)),
+              probe: probeUrl,
+              logger,
+              busy: (name) =>
+                (apply?.service.isApplying(name) ?? false) ||
+                (deletion?.service.isDeleting(name) ?? false),
+            }),
+          },
+        }
+      : {}),
     ...(deletion ? { deletion } : {}),
     checkDatabase: async () => {
       await prisma.$queryRaw`SELECT 1`;
