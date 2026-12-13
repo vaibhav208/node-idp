@@ -19,6 +19,6 @@ pnpm obs:ps | obs:logs | obs:down      # `obs:down` keeps the data volumes
 - **Logs:** apps write one JSON object per line (pino, secrets redacted before writing) to `.logs/<service>.log`; Alloy parses `level`, `service` and `time`.
 - **Metrics:** set `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317` in `.env`; the API and worker then send OpenTelemetry metrics through Telegraf (list in `packages/telemetry/README.md`). `LOG_DIR=.logs` turns on the log files.
 - **Dashboard:** `IDP overview` (Grafana → Dashboards → IDP) is provisioned from `grafana/provisioning/dashboards/idp-overview.json`. Edit the JSON and run `pnpm obs:down && pnpm obs:up` (the UI copy is read-only). Metric panels show cumulative counts since the process started.
-- **Auth:** InfluxDB runs with auth on (only `/health` is open). Its token lives in `.env` and in `observability/.secrets/influxdb-admin-token.json` (git-ignored, mode 600, mounted read-only into the container). Telegraf and Grafana read it from the environment.
+- **Auth:** InfluxDB runs with auth on (only `/health` is open). Its token lives in `.env` and in `observability/.secrets/influxdb-admin-token.json` (git-ignored, mounted read-only into the container). Telegraf and Grafana read it from the environment.
 - **Reset:** `docker compose -f deploy/compose/compose.yaml --env-file .env --profile observability down -v` also deletes the data volumes.
-- On a Linux host (Phase 9) the token file must be readable by the container user; revisit then.
+- On Linux (the hosted platform) the token file is mode 0644 inside a 0700 folder so the container user can read it. On the host, Grafana is at 127.0.0.1:3001; reach it with `bash scripts/idp-open.sh --grafana`.

@@ -1,5 +1,7 @@
-# providers/
+# packages/providers/
 
-Adapters implementing `@idp/domain` ports. A provider never imports another provider.
+Adapters that implement the interfaces in `@idp/domain`. A provider never imports another provider.
 
-**Status:** placeholder (filled in Phase 2+). See `docs/ARCHITECTURE.md`.
+- `github`: identity (OAuth) and repository host (GitHub App): repos, commits, variables, secrets, runs.
+- `terraform`: runs `scripts/tf.sh` for per-server and per-app stacks.
+- `aws`, `nginx`, `node-pm2`: empty placeholders; AWS and server work is done through scripts and SSM Documents.

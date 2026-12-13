@@ -1,5 +1,7 @@
 # packages/
 
-Internal workspace packages. They export TypeScript source (no build step). Layering is enforced by dependency-cruiser (`pnpm deps:check`).
+Shared libraries. Internal packages export TypeScript source; layering is enforced by `pnpm deps:check` (rules in `packages/tooling/dependency-cruiser.cjs`).
 
-**Status:** placeholder (filled in M1.1+). See `docs/ARCHITECTURE.md`.
+Implemented: `tooling`, `config`, `logger`, `db`, `contracts`, `domain`, `events`, `queue`, `telemetry`, `pipeline-catalog`, `pipeline-engine`, `providers/github`, `providers/terraform`.
+
+`orchestrator`, `renderers` and `providers/{aws,nginx,node-pm2}` are empty placeholders: Apply and delete live in `apps/api/src/{apply,deletion}`, and remote work is done by versioned SSM Documents (`scripts/ssm/`), so they are not needed.

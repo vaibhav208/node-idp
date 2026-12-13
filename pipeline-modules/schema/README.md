@@ -1,5 +1,3 @@
-# pipeline-modules/schema
+# schema
 
-JSON Schema for `module.yaml`.
-
-**Status:** placeholder (filled in M1.8). See `docs/ARCHITECTURE.md`.
+Empty. The module schema lives in `packages/pipeline-catalog` (strict Zod schema and loader).

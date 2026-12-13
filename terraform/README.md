@@ -1,6 +1,6 @@
 # terraform/
 
-The **root stack**: shared AWS infrastructure for the IDP (M0.3). One `terraform apply` here creates all of it, and `bash scripts/teardown.sh` deletes all of it again.
+The **root stack**: shared AWS infrastructure for the IDP (M0.3). One `terraform apply` here creates all of it, and `bash scripts/teardown.sh` deletes all of it again. For the full cycle use `bash scripts/idp-up.sh` and `bash scripts/idp-down.sh` (they also handle the platform host, servers and parameters).
 
 Configuration comes from the repo's `../.env` (parsed in `config.tf`); there is no tfvars file. `terraform_data.config_check` validates every value during `plan` and names the key, never its value. Secrets stay sensitive and never appear in plans or outputs. Root state is **local** (`terraform.tfstate`, git-ignored) because this stack creates the state bucket for every other stack.
 
@@ -31,7 +31,10 @@ bash scripts/teardown.sh --check   # only check for leftovers
 | `node_host` | Role + instance profile `<prefix>-node-host` (SSM core, read artifacts) | free |
 | `platform_iam` | Role `<prefix>-operator` (only `<PREFIX>-*` documents, only `idp:role=node-host` instances, no shell sessions); policy `<prefix>-apps-boundary` | free |
 | `github_oidc` | IAM OIDC provider for `token.actions.githubusercontent.com` (one per account) | free |
-| `ssm_documents` | `IDP-Inspect` (from `scripts/ssm/inspect.sh`) | free |
+| `alb` (`ALB_ENABLED`) | Shared application load balancer, path-based routing to app servers; optional `:8080` listener for the platform UI (`platform_route`, restricted to `PLATFORM_INGRESS_CIDRS`) | about $20-25/month |
+| `platform_host` (`PLATFORM_HOST_ENABLED`) | `t3.small` in a private subnet, no inbound, role `idp-platform` (SSM core, PowerUserAccess, IAM under `/idp/`, assume the operator role) | about $15/month |
+| `ssm_documents` | `IDP-Inspect`, `IDP-BootstrapHost`, `IDP-DeployRelease`, `IDP-Rollback`, `IDP-AppLogs`, `IDP-RemoveApp`, `IDP-PlatformSetup` (from `scripts/ssm/*.sh`) | free |
+| Parameter Store | `/<prefix>/platform/{env,github-app,root-outputs}` (written by `scripts/platform-config.sh` and Terraform), app runtime settings under `/<prefix>/apps/` | free |
 | budget | `<prefix>-monthly`: `BUDGET_MONTHLY_USD`, emails `BUDGET_ALERT_EMAIL` at 80% actual / 100% forecast | free |
 
 All resources carry the tags `idp:project=<prefix>`, `idp:managed-by=terraform` and `idp:stack=root`; that tag is how `teardown.sh` finds leftovers. Set `NAT_MODE=none` to skip NAT entirely while no servers exist (cheapest).
@@ -47,3 +50,5 @@ All resources carry the tags `idp:project=<prefix>`, `idp:managed-by=terraform` 
 - Never use module-level `depends_on`; ordering goes through a `terraform_data` carrier (see `nat_instance`, `internet_ready`).
 - The NAT instance ignores AMI updates. Replace it deliberately with `terraform apply -replace='module.nat_instance[0].aws_instance.this'`.
 - `terraform plan -var env_file=/path/to/other.env` plans against another `.env` (used for testing).
+
+- `PLATFORM_*` keys in `.env` control the hosted platform (`PLATFORM_HOST_ENABLED`, `PLATFORM_INSTANCE_TYPE`, `PLATFORM_INGRESS_CIDRS`; `auto` = this machine's public /32). The root also writes `.outputs.json` (git-ignored), which scripts use when Terraform state is not available.

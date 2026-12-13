@@ -6,6 +6,8 @@ Upload a Node.js app as a ZIP, arrange its CI/CD by drag and drop, choose a serv
 - pushes a generated GitHub Actions workflow;
 - deploys the app to EC2 with **PM2** behind **Nginx**, through **AWS Systems Manager** (no SSH).
 
+> **Want to run it?** Follow [`STEPS.md`](STEPS.md): accounts, `.env`, one command to host it on AWS, first app, teardown, troubleshooting.
+
 > **Status:** the platform works end to end on a real AWS account: upload a ZIP, build the pipeline, create a server, Apply, open the app from the Apps page, roll back, read logs, change runtime settings, delete the app (with a 10-day backup). The design and every decision are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md); build history in [`PROJECT_STEPS.md`](PROJECT_STEPS.md).
 
 ## Why
@@ -18,7 +20,7 @@ Upload a Node.js app as a ZIP, arrange its CI/CD by drag and drop, choose a serv
 ## What you need
 
 - A Mac (Apple Silicon or Intel) with [Homebrew](https://brew.sh), or a Linux machine with the tools in `scripts/Brewfile`; Docker running.
-- An AWS account with an **IAM user** and access keys (never root keys). Running it costs roughly **$40/month** while the shared network (NAT instance, ALB) and one small server exist; `bash scripts/teardown.sh` removes everything.
+- An AWS account with an **IAM user** and access keys (never root keys). Running it costs roughly **$50/month** while the shared network (NAT instance, ALB) and one small server exist; `bash scripts/idp-down.sh` removes everything.
 - A GitHub **organisation** where you are an owner (the platform creates one repo per app there).
 - Two GitHub registrations, both described in [`docs/GITHUB_APP.md`](docs/GITHUB_APP.md): a **GitHub App** (creates repos, commits, variables, secrets) and an **OAuth App** (sign-in, restricted to org members).
 
@@ -33,8 +35,8 @@ bash scripts/verify-prereqs.sh  # checks tools, .env and AWS access (refuses roo
 pnpm install && pnpm check      # format, lint, typecheck, unit tests, dependency rules
 pnpm db:up && pnpm db:migrate   # local Postgres 18 on 127.0.0.1, then the schema
 
-# Option A: host it on AWS with ONE command (builds the infra, the host, the platform and monitoring)
-bash scripts/idp-up.sh         # then: bash scripts/idp-open.sh -> http://127.0.0.1:5173 through an SSM tunnel
+# Option A: host it on AWS with ONE command (infra, platform host, API, worker, UI, monitoring)
+bash scripts/idp-up.sh         # prints the address (ALB, your IP only); or: bash scripts/idp-open.sh (SSM tunnel)
 bash scripts/idp-down.sh       # removes everything again (asks for the account ID once)
 
 # Option B: run it on your machine
@@ -57,7 +59,7 @@ Optional: `pnpm obs:init && pnpm obs:up` starts Grafana, Loki, Alloy, Telegraf a
 
 | Path | Contents |
 |---|---|
-| `apps/` | `web`, `api`, `worker`, `tf-runner` |
+| `apps/` | `web` (React UI), `api` (Fastify), `worker` (outbox relay, queue) |
 | `packages/` | Shared packages (config, logger, db, domain, providers, pipeline engine, ...) |
 | `pipeline-modules/` | Drag-and-drop CI/CD modules (`action.yml` + `module.yaml`) |
 | `terraform/` | Shared AWS infrastructure (one root) and per-server stacks |

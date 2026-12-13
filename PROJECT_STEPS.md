@@ -1,3 +1,5 @@
+> Historical build plan. To run the project, use [`STEPS.md`](STEPS.md).
+
 # IDP for Node.js apps: steps to build the project from scratch
 
 **Starting point (2026-12-12):** an empty folder on a Mac (`/Users/vaibhav/Developer/IDP`, macOS 27, Apple Silicon/arm64). Only `git` and `jq` are installed. We need a new AWS account, and the design stays the same as in `CLAUDE.md`.

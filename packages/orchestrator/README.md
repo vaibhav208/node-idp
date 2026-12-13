@@ -1,5 +1,3 @@
-# @idp/orchestrator
+# orchestrator
 
-Use cases: Review (plan) and Apply, driving the ports through domain events.
-
-**Status:** placeholder (filled in Phase 6). See `docs/ARCHITECTURE.md`.
+Not used: Apply and delete are services in `apps/api/src/{apply,deletion}`. Kept as an empty placeholder.

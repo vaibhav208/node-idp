@@ -16,3 +16,13 @@ Operator scripts. Bash, shellcheck-clean, and portable between macOS (bash 3.2, 
 | `artifact-upload.sh` | Packages a folder (`package.json` at its root) as `.tgz` without macOS metadata and uploads it to `s3://<artifacts>/<app>/<env>/<sha>.tgz`, `<sha>` = first 12 hex of its SHA-256. Prints only the sha. Manual/test use; CI does this in the platform (D18). | M0.4b |
 | `github-app-repo.sh` | Prepares an app repo in `GITHUB_ORG`: creates it (public) if missing, sets the repo OIDC subject template (`use_default=false`; `repo`, `context`, `job_workflow_ref`), creates the GitHub environment, sets the `IDP_*` repo variables, prints the org/repo IDs. Safe to re-run. | M0.4c |
 | `ssm-run.sh` | Runs an IDP document on a server by its `idp:server` tag **as the operator role** (assumed for 1 h): `-s web-1 -d Inspect [-p Name=Value]`. Waits and prints the output; exit 1 unless Success. | M0.4a |
+| `idp-up.sh` | One command to host the platform on EC2: checks the ref exists on GitHub, `terraform apply` of the root, stores config in Parameter Store (`platform-config.sh`), runs `IDP-PlatformSetup` on the host, prints the address. Idempotent; `--ref <tag-or-branch>`. | P9 |
+| `idp-down.sh` | One command to destroy everything: app routes and deploy roles, servers, parameters, the root stack (buckets emptied), then a leftovers check. `--plan` lists only. Asks for the account ID (or `--yes`). | P9 |
+| `idp-open.sh` | SSM tunnel to the hosted UI (`127.0.0.1:5173`); `--grafana` for Grafana (`127.0.0.1:3001`). | P9 |
+| `platform-config.sh` | Writes the hosted platform's `.env`, GitHub App key and root outputs to Parameter Store `/<prefix>/platform/*`. | P9 |
+| `db-backup.sh` | `backup`, `list`, `restore` of the platform database (`pnpm db:backup`); restore goes to `<db>_restored`; keeps 14. | P8 |
+| `runtime-env.sh` | Reads/writes an app's runtime settings in Parameter Store (called by the API). | D34 |
+| `backup-put.sh` | Uploads an app deletion backup to the backups bucket (called by the API). | D33 |
+| `ssm/platform-setup.sh`, `app-logs.sh`, `remove-app.sh` | Documents `IDP-PlatformSetup`, `IDP-AppLogs`, `IDP-RemoveApp`. `ssm-run.sh -r` prints raw output. | P7, P9 |
+
+`teardown.sh --yes` skips the confirmation. `lib/common.sh` also supports `AWS_AUTH_METHOD=role` (on the host) and falls back to `terraform/.outputs.json` for `tf_out`.

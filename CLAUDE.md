@@ -134,6 +134,10 @@ pnpm obs:init && pnpm obs:up         # optional: Grafana :3001, Loki, Alloy, Tel
 pnpm start:worker                    # outbox relay + handlers; `pnpm worker:ping` queues a test event
 pnpm build                           # web bundle (apps/web/dist), as in CI
 
+# host the whole platform on EC2 (and remove it again)
+bash scripts/idp-up.sh [--ref <tag>] | scripts/idp-open.sh [--grafana] | scripts/idp-down.sh [--plan]
+pnpm db:backup                       # dump the platform DB (scripts/db-backup.sh list|restore)
+
 # AWS shared infrastructure: one root, no folders to enter
 cd terraform && terraform init && terraform plan && terraform apply
 
