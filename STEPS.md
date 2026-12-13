@@ -10,6 +10,12 @@ Follow the steps in order. Each one says what to run, where, and how to check it
 
 ## 0. What you need before you start
 
+**Tested on:** macOS (Apple Silicon), region `ap-south-1`. Other regions should work (set `AWS_REGION`) but are untested. Linux is not tested: install the tools listed in `scripts/Brewfile` yourself. Windows is not supported (use WSL2 at your own risk).
+
+**Versions** (`setup-mac.sh` installs them): Node 24 LTS (22.13 or newer works), pnpm 12.22.0 (through corepack), Terraform 1.10 or newer, AWS CLI v2 and the `session-manager-plugin`, Docker with about 4 GB of RAM free for the monitoring stack. GitHub: a free organisation is enough.
+
+> **Fork first.** The hosted platform downloads its code from GitHub, so you need **your own public copy** of this repo. Cloning the original is fine for reading, but `idp-up.sh` will then fail or deploy someone else's code. Do step 1.2 before anything else.
+
 | Need | Notes |
 |---|---|
 | A Mac (Apple Silicon or Intel) | The setup script uses Homebrew. Linux works if you install the tools in `scripts/Brewfile` yourself. |
@@ -121,6 +127,8 @@ Expected: it ends with no errors.
 
 ---
 
+**Expected result** of `verify-prereqs.sh`: every line marked OK and a final summary with no failures (it also prints your AWS identity as the IAM user, never root).
+
 ## 5. Choose how to run the platform
 
 ### Option A (recommended): on AWS, with one command
@@ -140,6 +148,8 @@ When it finishes it prints the address, for example:
 ```
 Open it:  http://idp-alb-123456789.ap-south-1.elb.amazonaws.com:8080   (only from <your IP>/32; plain HTTP)
 ```
+
+**What success looks like:** the last lines say the platform is healthy (API, worker, UI, database) and print the address. If it stops with an error, fix the cause and run `bash scripts/idp-up.sh` again: it resumes safely.
 
 1. **Add that address as a redirect URI** in your GitHub OAuth App (step 1.3): `http://<that-address>/api/auth/github/callback`. The load balancer address changes every time the stack is rebuilt from scratch, so do this again after each rebuild (`idp-up.sh` reminds you).
 2. Open the address in your browser **from the same network** (the load balancer only admits `PLATFORM_INGRESS_CIDRS`; it is plain HTTP, so keep that list to your own address). Sign in with GitHub.
@@ -162,6 +172,9 @@ pnpm dev:web                                        # terminal 3: UI on http://1
 ---
 
 ## 6. Sign in and get your first app live
+
+**First-run checklist** after signing in: the Dashboard shows API and database as OK; the Servers page loads (empty is normal); `http://<address>/api/readyz` answers `{"status":"ready",...}`. If the Apps page shows "Unexpected response", see Troubleshooting.
+
 
 1. Open the platform and **Sign in with GitHub**. Organisation owners become `admin`, other members start as `viewer`. An admin promotes people to `developer` on the **Users** page.
 2. **Prepare a sample app.** The ZIP needs `package.json` at its top level and a `start` script. The repo ships one:
@@ -202,6 +215,16 @@ The generated workflow runs on every push to `main` (and on **Run workflow** in 
 
 ---
 
+**Updating an existing install:** `git pull` (or your own changes), `pnpm install && pnpm check`, `git push` to your platform repo, then `bash scripts/idp-up.sh`. Database migrations run automatically on the host. Apps keep running during a platform update. If you change the pipeline modules, release a new `modules-v*` tag and set `MODULES_REF` to it.
+
+## Security notes
+
+- The load balancer door for the UI is **plain HTTP**. Keep `PLATFORM_INGRESS_CIDRS` to your own address(es), or leave it empty and use `idp-open.sh` (SSM tunnel, nothing public).
+- Use an IAM **user** with MFA, never root keys. Rotate the access keys now and then, and delete them when you are done.
+- `.env` and `.secrets/github-app.pem` are git-ignored: never commit, paste or screenshot them.
+- The platform host's IAM role is broad (PowerUserAccess plus IAM under `/idp/`) because it creates infrastructure. Run it in an account you use for this project only.
+- App deploy roles are per app environment and trusted only for the pinned reusable workflow tag; no static AWS keys are stored in GitHub.
+
 ## 8. Take everything down
 
 ```bash
@@ -210,6 +233,8 @@ bash scripts/idp-down.sh            # destroy everything (asks you to type the A
 ```
 
 It destroys, in order: every app's route and deploy role, every app server, the Parameter Store entries, then the shared infrastructure and the platform host, and finally checks that nothing tagged for this project is left. **S3 buckets are deleted with their contents** (`FORCE_DESTROY_BUCKETS=true`), including backups of deleted apps. The platform's own database and monitoring data on the host go too. App repos stay on GitHub; delete them in GitHub (or use **Delete app** first). Bring everything back with `bash scripts/idp-up.sh`.
+
+**Clean up outside AWS resources** if you are finished for good: delete the IAM user and its access keys, the GitHub App and OAuth App, the app repos in the org, and your fork. `bash scripts/teardown.sh --check` lists anything of the project still left in AWS.
 
 ---
 

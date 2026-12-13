@@ -7,4 +7,6 @@ GitHub adapters for the ports in `@idp/domain`.
 - Authentication is a **GitHub App installation token**: the app's RS256 JWT (private key stays in memory, never logged) is exchanged for a one-hour token that is cached and refreshed a minute early.
 - Errors are `RepositoryHostError` with a reason (`already_exists`, `not_found`, `forbidden`, `rate_limited`, `upstream`); messages carry the HTTP status only, never tokens or bodies. Names are validated before any request.
 
-**Tested with a fake GitHub only.** A real run needs the GitHub App to be registered once by the owner (see `docs/ARCHITECTURE.md`, Phase 2).
+- `listRuns` reads the repo's GitHub Actions runs; secrets are sealed with libsodium to the repo's public key and sent straight to GitHub.
+
+Unit tests use a fake GitHub; every `RepositoryHost` call was also run against real GitHub. Register the App once: see `docs/GITHUB_APP.md`.

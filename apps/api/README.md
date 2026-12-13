@@ -16,6 +16,12 @@ curl -i 127.0.0.1:3000/readyz
 | `GET /auth/github/callback` | checks state, signs in org members, sets the session cookie, 302 to the web app (`/login?error=<code>` on failure) |
 | `GET /auth/me` / `POST /auth/logout` | current user (401 if signed out) / end the session |
 | `GET /users`, `PATCH /users/:id` | admin only: list users, change a role (never your own) |
+| `POST /apps`, `GET /apps`, `DELETE /apps/:name?confirm=<name>` | create a repo from a ZIP (developer+), list apps with URLs, delete with backup (admin) |
+| `GET /pipeline/modules`, `PUT/GET /apps/:name/environments/:env`, `.../preview` | module catalogue; save a numbered pipeline revision; preview the workflow without saving |
+| `POST /apps/:name/environments/:env/apply` + `GET` | apply (admin, 202) and its progress |
+| `GET .../status`, `POST .../rollback`, `GET .../logs`, `GET /apps/:name/runs` | status, rollback (admin), app logs, GitHub Actions runs |
+| `GET/PUT/DELETE /apps/:name/config`, `.../runtime-config` | build-time variables/secrets; runtime settings (Parameter Store) |
+| `GET/POST/DELETE /servers` | list; create and delete servers (admin, 202, provisioned in the background) |
 | `GET /readyz` | `200 {status:"ready", checks:{database:"ok"}}` or `503 not_ready` when `SELECT 1` fails or takes over 2 s |
 
 ## Behaviour
@@ -28,6 +34,7 @@ curl -i 127.0.0.1:3000/readyz
   - Unexpected errors return `INTERNAL` (500) and are logged with the stack.
   - Throw `HttpError(status, code, message)` for expected failures whose message the client may see.
 - **Contracts are enforced on responses too:** a handler returning data that doesn't match its response schema produces a 500 instead of leaking it.
+- **Rate limit:** in-memory per client, `RATE_LIMIT_PER_MIN` (default 300; sign-in routes get a fifth; `/healthz` and `/readyz` exempt; 0 = off), answers 429 with `Retry-After`. Behind the load balancer set `TRUST_PROXY=true` so the client IP is the real one.
 - **Shutdown:** SIGINT/SIGTERM close the server and the database pool.
 
 ## Layout
@@ -37,4 +44,6 @@ curl -i 127.0.0.1:3000/readyz
 | `src/main.ts` | Config, logger, Prisma client, listen, signals |
 | `src/app.ts` | `buildApp(options)`: Fastify instance without listening (tests use `app.inject`) |
 | `src/errors.ts` | Error handler, 404 handler, `HttpError` |
+| `src/{auth,apps,config,deploy,apply,deletion,operate,servers,uploads}/` | One folder per feature: routes, service, store (Prisma) and adapters (scripts, GitHub, Terraform) |
+| `src/rate-limit.ts` | The limiter |
 | `src/zod.ts` | Zod validator/serializer compilers and type provider |

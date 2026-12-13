@@ -27,11 +27,11 @@ pnpm preview:web                # serve the built bundle on the same port
 | Path | Contents |
 |---|---|
 | `src/main.tsx` | `StrictMode` + `BrowserRouter` |
-| `src/App.tsx` | Routes: `/`, `/apps`, `/apps/new`, `/servers`, anything else → not found |
+| `src/App.tsx` | Routes: `/`, `/apps`, `/apps/new`, `/apps/:name`, `/servers`, `/users`, `/login`, anything else → not found |
 | `src/layout/Shell.tsx` | Sidebar navigation (filtered by role), account box and page frame |
 | `src/auth/AuthContext.tsx` | `AuthProvider`, `RequireAuth`, `RequireRole`, `useUser` |
-| `src/pages/` | One file per page. `NewAppPage` lists the five wizard steps (Upload code, Pipeline, Server, Review, Apply), filled in Phases 2–4 |
+| `src/pages/` | One file per page. `NewAppPage` is the one-page wizard (code, pipeline, server, variables/secrets, runtime settings, review) with one **Create and deploy** button. `AppPage` has panels for status/rollback/logs, pipeline runs, config, runtime settings, apply and delete. `AppsPage` lists apps with their URL. `ServersPage` lists, creates and deletes servers |
 | `src/api/client.ts` | Typed `getJson`, `getHealth`, `getReadiness` |
 | `*.test.ts(x)` | Vitest + jsdom + Testing Library |
 
-Apps, New app and Servers are placeholders until their phases (see `PROJECT_STEPS.md`).
+Roles only hide controls; the API enforces them.
