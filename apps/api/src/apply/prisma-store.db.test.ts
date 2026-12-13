@@ -49,7 +49,7 @@ const save = (name: string, env: string, port: number, server = 'asrv-one') =>
 
 beforeAll(async () => {
   const account = await prisma.awsAccount.create({
-    data: { accountId: '210987654321', name: 'test', region: 'ap-south-1' },
+    data: { accountId: '555555555555', name: 'test', region: 'ap-south-1' },
   });
   for (const name of ['asrv-one', 'asrv-two']) {
     await prisma.server.create({
