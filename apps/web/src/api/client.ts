@@ -3,6 +3,8 @@
 // here and a mismatch at runtime becomes a clear ApiError, never bad data.
 import {
   appListResponse,
+  applyRunResponse,
+  serverSummary,
   environmentResponse,
   moduleListResponse,
   previewResponse,
@@ -17,6 +19,7 @@ import {
 } from '@idp/contracts';
 import type {
   AppSummary,
+  ApplyRun,
   CreateAppResponse,
   EnvironmentResponse,
   ModuleInfo,
@@ -54,7 +57,7 @@ interface Parser<T> {
 }
 
 interface RequestOptions<T> {
-  readonly method?: 'GET' | 'POST' | 'PATCH' | 'PUT';
+  readonly method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   readonly body?: unknown;
   /** A file or bytes sent as is, with its own content type (instead of JSON). */
   readonly raw?: { readonly data: Blob; readonly contentType: string };
@@ -229,4 +232,46 @@ export function saveEnvironment(
 /** GET /servers: known servers (suggestions for the server field). */
 export function listServers(signal?: AbortSignal): Promise<ServerSummary[]> {
   return request('/servers', { parser: serverListResponse, signal }).then((r) => r.servers);
+}
+
+/** POST /servers (admin): Terraform runs in the background; poll listServers. */
+export function createServer(input: {
+  readonly name: string;
+  readonly placement: 'private_alb' | 'public_ip';
+  readonly instanceType: string;
+}): Promise<ServerSummary> {
+  return request('/servers', {
+    method: 'POST',
+    body: input,
+    parser: serverSummary,
+    okStatuses: [202],
+  });
+}
+
+/** DELETE /servers/:name (admin): starts the destroy; 409 while apps use it. */
+export function deleteServer(name: string): Promise<void> {
+  return request(`/servers/${encodeURIComponent(name)}`, { method: 'DELETE', okStatuses: [202] });
+}
+
+/** POST .../apply (admin): create access and route, set variables, push the workflow. */
+export function startApply(app: string, env: string): Promise<ApplyRun> {
+  return request(`${envPath(app, env)}/apply`, {
+    method: 'POST',
+    parser: applyRunResponse,
+    okStatuses: [202],
+  });
+}
+
+/** GET .../apply: progress of the latest apply; null if none ran since the API started. */
+export async function getApply(
+  app: string,
+  env: string,
+  signal?: AbortSignal,
+): Promise<ApplyRun | null> {
+  try {
+    return await request(`${envPath(app, env)}/apply`, { parser: applyRunResponse, signal });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
 }

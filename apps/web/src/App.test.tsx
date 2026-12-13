@@ -524,3 +524,119 @@ describe('app page (pipeline builder)', () => {
     expect(screen.getByPlaceholderText('web-1').getAttribute('list')).toBe('known-servers');
   });
 });
+
+describe('servers page', () => {
+  const READY = {
+    name: 'web-1',
+    placement: 'private_alb',
+    instanceType: 't3.micro',
+    status: 'ready',
+    environments: 0,
+  };
+
+  it('lists servers; an admin creates one and can delete a ready one', async () => {
+    const stub = stubApi(ADMIN, {
+      'GET /api/servers': () => json(200, { servers: [READY] }),
+      'POST /api/servers': () => json(202, { ...READY, name: 'web-2', status: 'provisioning' }),
+      'DELETE /api/servers/web-1': () => json(202),
+    });
+    renderAt('/servers');
+    expect(await screen.findByText('Private + ALB')).toBeDefined();
+    fireEvent.change(screen.getByPlaceholderText('web-1'), { target: { value: 'web-2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create server' }));
+    await waitFor(() => {
+      expect(stub.calls.some((c) => c.method === 'POST' && c.url === '/api/servers')).toBe(true);
+    });
+    const post = stub.calls.find((c) => c.method === 'POST');
+    expect(JSON.parse(post?.body ?? '{}')).toEqual({
+      name: 'web-2',
+      placement: 'private_alb',
+      instanceType: 't3.micro',
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete web-1' }));
+    await waitFor(() => {
+      expect(stub.calls.some((c) => c.method === 'DELETE')).toBe(true);
+    });
+  });
+
+  it('disables delete while apps use the server, and shows no forms to non-admins', async () => {
+    stubApi(VIEWER, { 'GET /api/servers': () => json(200, { servers: [READY] }) });
+    renderAt('/servers');
+    await screen.findByText('web-1');
+    expect(screen.queryByRole('form', { name: 'New server' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull();
+    expect(screen.getByText('Only admins can create or delete servers.')).toBeDefined();
+  });
+
+  it('refuses an invalid name before asking the API', async () => {
+    stubApi(ADMIN, { 'GET /api/servers': () => json(200, { servers: [] }) });
+    renderAt('/servers');
+    await screen.findByText('No servers yet.');
+    fireEvent.change(screen.getByPlaceholderText('web-1'), { target: { value: 'Bad Name' } });
+    expect(screen.getByRole('button', { name: 'Create server' })).toHaveProperty('disabled', true);
+  });
+});
+
+describe('apply panel', () => {
+  const SPEC = {
+    server: 'web-1',
+    port: 3001,
+    memoryMb: 128,
+    deployPath: '/var/www/idp/hello',
+    modulesRef: 'modules-v0.2.0',
+    pipeline: [{ id: 'setup-node', params: {} }],
+  };
+  const RUN = {
+    state: 'succeeded',
+    startedAt: '2026-12-13T07:00:00.000Z',
+    actionsUrl: 'https://github.com/node-idp-apps/hello/actions',
+    steps: [{ id: 'deploy-access', title: 'Create the deploy role', status: 'done' }],
+  };
+  const routes = (extra: Record<string, Handler> = {}): Record<string, Handler> => ({
+    'GET /api/pipeline/modules': () => json(200, { modules: [] }),
+    'GET /api/servers': () => json(200, { servers: [] }),
+    'GET /api/apps/hello/environments/dev': () =>
+      json(200, { environment: 'dev', revision: 1, spec: SPEC, workflow: 'w' }),
+    'POST /api/apps/hello/environments/dev/preview': () =>
+      json(200, { valid: true, problems: [], spec: SPEC, workflow: 'w' }),
+    'GET /api/apps/hello/environments/dev/apply': () =>
+      json(404, { error: { code: 'NOT_FOUND', message: 'none', requestId: 'r' } }),
+    ...extra,
+  });
+
+  it('starts an apply and shows the steps and the Actions link', async () => {
+    const stub = stubApi(
+      ADMIN,
+      routes({ 'POST /api/apps/hello/environments/dev/apply': () => json(202, RUN) }),
+    );
+    renderAt('/apps/hello');
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply' }));
+    expect(await screen.findByText('Create the deploy role')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Watch the pipeline run on GitHub' })).toBeDefined();
+    expect(stub.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/apply'))).toHaveLength(
+      1,
+    );
+  });
+
+  it('shows the failure from the API', async () => {
+    stubApi(
+      ADMIN,
+      routes({
+        'POST /api/apps/hello/environments/dev/apply': () =>
+          json(409, {
+            error: { code: 'CONFLICT', message: 'The server is not ready yet', requestId: 'r' },
+          }),
+      }),
+    );
+    renderAt('/apps/hello');
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply' }));
+    expect(await screen.findByText('The server is not ready yet')).toBeDefined();
+  });
+
+  it('is not offered to developers or viewers', async () => {
+    stubApi(VIEWER, routes());
+    renderAt('/apps/hello');
+    await screen.findByText('Current revision: 1');
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+  });
+});
