@@ -255,6 +255,7 @@ async function main(): Promise<void> {
       : {}),
     ...(deletion ? { deletion } : {}),
     rateLimitPerMin: config.session.RATE_LIMIT_PER_MIN,
+    trustProxy: config.session.TRUST_PROXY,
     checkDatabase: async () => {
       await prisma.$queryRaw`SELECT 1`;
     },

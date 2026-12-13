@@ -198,6 +198,10 @@ resource "aws_instance" "this" {
   depends_on = [aws_iam_role_policy_attachment.ssm_core]
 }
 
+output "security_group_id" {
+  value = aws_security_group.this.id
+}
+
 output "instance_id" {
   value = aws_instance.this.id
 }

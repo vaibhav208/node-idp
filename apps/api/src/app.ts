@@ -46,6 +46,8 @@ export interface AppOptions {
   readonly deletion?: Omit<DeletionRoutesOptions, 'requireAdmin'>;
   /** Apply: create access and routes, push the workflow (admins). */
   readonly apply?: Omit<ApplyRoutesOptions, 'requireAdmin' | 'requireViewer'>;
+  /** Use X-Forwarded-For for the client address (API behind the ALB only). */
+  readonly trustProxy?: boolean;
   /** Requests per minute per client address (0 or unset = off). */
   readonly rateLimitPerMin?: number;
   /** Status and rollback of running apps. */
@@ -87,6 +89,7 @@ export function buildApp(options: AppOptions) {
   const app = Fastify({
     loggerInstance: options.logger,
     requestIdHeader: false,
+    trustProxy: options.trustProxy === true,
     // Fastify's own request log lines label the ID "requestId", like our log context.
     logController: new LogController({ requestIdLogLabel: 'requestId' }),
     genReqId: (req) => {

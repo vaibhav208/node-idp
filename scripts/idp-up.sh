@@ -41,6 +41,20 @@ if [ "$ref" = main ] && [ "$remote" != "$local_head" ]; then
 fi
 ok "$ref is $(printf %.7s "$remote")"
 
+# PLATFORM_INGRESS_CIDRS: who may open the UI through the ALB (empty = nobody; use the tunnel).
+# `auto` means this machine's current public address.
+cidrs=$(env_get PLATFORM_INGRESS_CIDRS)
+if [ "$cidrs" = auto ]; then
+  myip=$(curl -fsS -m 5 https://checkip.amazonaws.com | tr -d '[:space:]')
+  [[ $myip =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || die "could not find this machine's public address for PLATFORM_INGRESS_CIDRS=auto"
+  cidrs="$myip/32"
+  info "UI access through the ALB: $cidrs (this machine)"
+fi
+if [ -n "$cidrs" ]; then
+  TF_VAR_platform_ingress_cidrs=$(jq -nc --arg c "$cidrs" '$c | split(",") | map(gsub("^\\s+|\\s+$"; ""))')
+  export TF_VAR_platform_ingress_cidrs
+fi
+
 step "Shared AWS infrastructure and the platform host (terraform apply)"
 terraform -chdir="$IDP_TF_DIR" init -input=false >/dev/null
 terraform -chdir="$IDP_TF_DIR" apply -auto-approve -input=false ${NO_COLOR:+-no-color} >/tmp/idp-up-terraform.log 2>&1 ||
@@ -49,8 +63,9 @@ grep -E '^(Apply complete|No changes)' /tmp/idp-up-terraform.log | tail -n 1
 instance=$(tf_out platform_instance_id)
 [ -n "$instance" ] || die "the root stack has no platform host: is PLATFORM_HOST_ENABLED=true and terraform apply finished?"
 
+platform_url=$(tf_out platform_url)
 step "Platform configuration to Parameter Store"
-bash "$IDP_ROOT/scripts/platform-config.sh" push
+IDP_PUBLIC_URL_HOST=$platform_url bash "$IDP_ROOT/scripts/platform-config.sh" push
 
 step "Waiting for the host ($instance) to register with SSM"
 for _ in $(seq 1 60); do
@@ -86,6 +101,11 @@ fi
 
 step "Done"
 ok "the platform is up on $instance"
-info "Open it:   bash scripts/idp-open.sh        (an SSM tunnel; nothing is exposed to the internet)"
+if [ -n "$platform_url" ]; then
+  ok "Open it:  $platform_url   (only from $cidrs; plain HTTP)"
+  warn "Set the GitHub OAuth App's callback URL to: $platform_url/api/auth/github/callback (the ALB address changes whenever the stack is rebuilt)"
+else
+  info "Open it:   bash scripts/idp-open.sh        (an SSM tunnel; nothing is exposed to the internet)"
+fi
 info "Monitoring: Grafana is on the host (127.0.0.1:3001); bash scripts/idp-open.sh --grafana"
 info "Take it all down again: bash scripts/idp-down.sh"

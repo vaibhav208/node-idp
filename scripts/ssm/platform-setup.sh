@@ -180,10 +180,11 @@ UNIT
 done
 systemctl daemon-reload
 
-# Nginx: the UI and /api on 127.0.0.1:8080 only; there is no public listener.
+# Nginx: the UI and /api on port 8080. The host has no public address; its security group
+# admits only the ALB (and only when PLATFORM_INGRESS_CIDRS is set).
 cat >/etc/nginx/conf.d/idp-platform.conf <<NGINX
 server {
-  listen 127.0.0.1:8080;
+  listen 8080;  # reachable only through the ALB (security group) or the SSM tunnel
   server_name _;
   root $DIR/apps/web/dist;
   client_max_body_size 110m;

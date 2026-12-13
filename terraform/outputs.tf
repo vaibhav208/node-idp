@@ -106,3 +106,8 @@ output "platform_instance_id" {
   description = "The instance that runs the IDP itself (null when PLATFORM_HOST_ENABLED is false)"
   value       = try(module.platform_host[0].instance_id, null)
 }
+
+output "platform_url" {
+  description = "Where the IDP UI answers through the ALB (null when PLATFORM_INGRESS_CIDRS is empty)"
+  value       = length(module.platform_route) > 0 ? "http://${module.alb[0].dns_name}:8080" : null
+}

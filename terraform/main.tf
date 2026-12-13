@@ -128,6 +128,19 @@ module "platform_host" {
   apps_boundary_arn = module.platform_iam.apps_boundary_arn
 }
 
+module "platform_route" {
+  source = "./modules/platform_route"
+  count  = local.platform_host_enabled && local.alb_enabled && length(local.platform_ingress_cidrs) > 0 ? 1 : 0
+
+  name                       = local.prefix
+  vpc_id                     = module.network.vpc_id
+  alb_arn                    = module.alb[0].arn
+  alb_security_group_id      = module.alb[0].security_group_id
+  platform_security_group_id = module.platform_host[0].security_group_id
+  platform_instance_id       = module.platform_host[0].instance_id
+  ingress_cidrs              = local.platform_ingress_cidrs
+}
+
 # What the scripts on the platform host need to know about this stack (no secrets).
 # scripts/lib/common.sh reads it as terraform/.outputs.json when there is no local state.
 resource "aws_ssm_parameter" "root_outputs" {
@@ -149,6 +162,7 @@ resource "aws_ssm_parameter" "root_outputs" {
     private_subnet_ids         = module.network.private_subnet_ids
     node_host_instance_profile = module.node_host.instance_profile_name
     alb_dns_name               = try(module.alb[0].dns_name, null)
+    platform_public            = length(module.platform_route) > 0
   })
 }
 

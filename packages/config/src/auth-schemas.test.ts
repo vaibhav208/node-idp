@@ -49,6 +49,7 @@ describe('sessionEnv', () => {
       ...session,
       SESSION_TTL_HOURS: 8,
       RATE_LIMIT_PER_MIN: 300,
+      TRUST_PROXY: false,
       IDP_PUBLIC_URL: 'http://127.0.0.1:5173',
     });
   });

@@ -10,6 +10,8 @@
 # The host's .env is yours minus the AWS keys (the host uses its instance role), with
 # these set for it: AWS_AUTH_METHOD=role, API_HOST/POSTGRES_HOST=127.0.0.1, LOG_DIR=.logs,
 # OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317, and the GitHub App key at secrets/github-app.pem.
+# With IDP_PUBLIC_URL_HOST=<url> in the environment (idp-up sets it when the ALB door is open) the host
+# uses that URL and trusts the ALB's X-Forwarded-For.
 set -euo pipefail
 # shellcheck source=lib/common.sh
 . "$(dirname "$0")/lib/common.sh"
@@ -33,7 +35,7 @@ case $cmd in
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
     chmod 700 "$tmp"
-    overrides='AWS_AUTH_METHOD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_PROFILE API_HOST POSTGRES_HOST LOG_DIR OTEL_EXPORTER_OTLP_ENDPOINT GITHUB_APP_PRIVATE_KEY_FILE'
+    overrides='AWS_AUTH_METHOD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_PROFILE API_HOST POSTGRES_HOST IDP_PUBLIC_URL TRUST_PROXY LOG_DIR OTEL_EXPORTER_OTLP_ENDPOINT GITHUB_APP_PRIVATE_KEY_FILE'
     # Keep every setting except the ones the host sets itself; drop comments and blanks (size).
     ( umask 077
       awk -v drop="$overrides" '
@@ -48,6 +50,13 @@ case $cmd in
         echo "LOG_DIR=.logs"
         echo "OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317"
         echo "GITHUB_APP_PRIVATE_KEY_FILE=secrets/github-app.pem"
+        # Through the ALB the address people open is the ALB's; otherwise it is the tunnel's (your local port).
+        if [ -n "${IDP_PUBLIC_URL_HOST:-}" ]; then
+          echo "IDP_PUBLIC_URL=$IDP_PUBLIC_URL_HOST"
+          echo "TRUST_PROXY=true"
+        else
+          echo "IDP_PUBLIC_URL=$(env_get IDP_PUBLIC_URL)"
+        fi
       } >>"$tmp/env" )
     # Parameter Store's intelligent tier takes values up to 8 KB.
     [ "$(wc -c <"$tmp/env")" -lt 8000 ] || die "the configuration is larger than 8 KB; trim .env"

@@ -38,6 +38,11 @@ export const githubOAuthEnv = z.object({
 export const sessionEnv = z.object({
   SESSION_SECRET: z.string().min(32),
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(24).default(8),
+  /** Behind the ALB the client address comes from X-Forwarded-For; only set this when the API is reachable through a proxy only. */
+  TRUST_PROXY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   /** Requests per minute per client address (0 = off). Sign-in routes get a fifth of it. */
   RATE_LIMIT_PER_MIN: z.coerce.number().int().min(0).max(100000).default(300),
   IDP_PUBLIC_URL: z
