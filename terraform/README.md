@@ -24,6 +24,7 @@ bash scripts/teardown.sh --check   # only check for leftovers
 |---|---|---|
 | `state_backend` (`modules/s3_bucket`) | `<prefix>-tfstate-<account>-<region>`: versioned, SSE-S3, private, TLS only | cents |
 | `artifacts` (`modules/s3_bucket`) | `<prefix>-artifacts-<account>-<region>`: same, objects expire after `ARTIFACT_RETENTION_DAYS` | cents |
+| `backups` (`modules/s3_bucket`) | `<prefix>-backups-<account>-<region>`: backups of deleted apps (code + configuration), objects expire after `BACKUP_RETENTION_DAYS` (default 10) | cents |
 | `network` | VPC, public + private subnet per AZ (`AZ_COUNT`), internet gateway, route tables, S3 gateway endpoint, default SG with no rules | free |
 | `nat_instance` (`NAT_MODE=instance`) | `t4g.micro` Amazon Linux 2023 with iptables NAT, public IP (no Elastic IP), SSM access, `cpu_credits = standard` | about $3/month + $3.6/month for the public IPv4 |
 | `nat_gateway` (`NAT_MODE=gateway`) | Elastic IP + managed NAT gateway | about $35+/month |
