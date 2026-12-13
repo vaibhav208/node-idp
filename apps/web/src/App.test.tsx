@@ -320,6 +320,13 @@ describe('apps', () => {
       screen.getByRole('link', { name: 'Open the repository on GitHub' }).getAttribute('href'),
     ).toBe('https://github.com/node-idp-apps/my-app');
     expect(screen.getByText(/Left out on purpose: 1 entries/)).toBeDefined();
+    // The next steps are one click away, on the app's own page.
+    expect(
+      screen.getByRole('link', { name: /Next: pipeline, server and apply/ }).getAttribute('href'),
+    ).toBe('/apps/my-app');
+    expect(
+      screen.getByRole('link', { name: 'Continue on the app page' }).getAttribute('href'),
+    ).toBe('/apps/my-app');
   });
 
   it('shows the server message when the API refuses (name taken)', async () => {
