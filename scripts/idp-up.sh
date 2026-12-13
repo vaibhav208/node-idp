@@ -45,7 +45,7 @@ step "Shared AWS infrastructure and the platform host (terraform apply)"
 terraform -chdir="$IDP_TF_DIR" init -input=false >/dev/null
 terraform -chdir="$IDP_TF_DIR" apply -auto-approve -input=false ${NO_COLOR:+-no-color} >/tmp/idp-up-terraform.log 2>&1 ||
   { tail -20 /tmp/idp-up-terraform.log >&2; die "terraform apply failed (full log: /tmp/idp-up-terraform.log)"; }
-tail -n 3 /tmp/idp-up-terraform.log | head -n 1
+grep -E '^(Apply complete|No changes)' /tmp/idp-up-terraform.log | tail -n 1
 instance=$(tf_out platform_instance_id)
 [ -n "$instance" ] || die "the root stack has no platform host: is PLATFORM_HOST_ENABLED=true and terraform apply finished?"
 

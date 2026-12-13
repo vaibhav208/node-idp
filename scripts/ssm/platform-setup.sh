@@ -35,7 +35,19 @@ export AWS_PAGER=""
 log() { printf '[platform] %s\n' "$*"; }
 die() { log "ERROR: $*"; exit 1; }
 matches() { printf '%s' "$1" | grep -Eq "$2"; }
+# quiet LABEL CMD...: run a noisy command with its output in a file; show only the tail if it fails.
+quiet() {
+  label=$1; shift
+  if ! "$@" >"$tmp/quiet.log" 2>&1; then
+    log "ERROR: $label failed; last lines:"
+    tail -n 25 "$tmp/quiet.log" | cut -c1-200
+    exit 1
+  fi
+}
 as_app() { runuser -u "$APP_USER" -- env HOME=/home/$APP_USER PATH="$PATH" "$@"; }
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
 
 matches "$REF" '^[A-Za-z0-9._/-]{1,60}$' || die "bad PlatformRef"
 matches "$REPO" '^[A-Za-z0-9._-]{1,40}/[A-Za-z0-9._-]{1,100}$' || die "bad PlatformRepo"
@@ -49,8 +61,6 @@ esac
 REGION=$(curl -fsS -m 3 -H "X-aws-ec2-metadata-token: $(curl -fsS -m 3 -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token)" http://169.254.169.254/latest/meta-data/placement/region)
 export AWS_REGION="$REGION" AWS_DEFAULT_REGION="$REGION"
 
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
 
 # ---------------------------------------------------------------- packages
 log "packages"
@@ -128,20 +138,20 @@ install -o "$APP_USER" -g "$APP_USER" -m 0644 "$tmp/outputs.json" "$DIR/terrafor
 
 # ---------------------------------------------------------------- dependencies, database, monitoring
 log "dependencies"
-as_app sh -c "cd $DIR && pnpm install --frozen-lockfile --reporter=silent" 
-as_app sh -c "cd $DIR && pnpm generate >/dev/null 2>&1"
+quiet "pnpm install" as_app sh -c "cd $DIR && pnpm install --frozen-lockfile --reporter=silent"
+quiet "prisma generate" as_app sh -c "cd $DIR && pnpm generate"
 
 log "database"
-(cd "$DIR" && docker compose -f deploy/compose/compose.yaml --env-file .env up -d --wait postgres >/dev/null)
-as_app sh -c "cd $DIR && pnpm db:migrate >/dev/null"
+quiet "postgres" sh -c "cd $DIR && docker compose -f deploy/compose/compose.yaml --env-file .env up -d --wait --quiet-pull postgres"
+quiet "database migrations" as_app sh -c "cd $DIR && pnpm db:migrate"
 
 log "monitoring (Grafana, Loki, Alloy, Telegraf, InfluxDB)"
-as_app bash "$DIR/scripts/init-observability.sh" >/dev/null
+quiet "observability secrets" as_app bash "$DIR/scripts/init-observability.sh"
 install -d -o "$APP_USER" -g "$APP_USER" -m 0755 "$DIR/.logs"
-(cd "$DIR" && docker compose -f deploy/compose/compose.yaml --env-file .env --profile observability up -d --wait >/dev/null)
+quiet "monitoring stack" sh -c "cd $DIR && docker compose -f deploy/compose/compose.yaml --env-file .env --profile observability up -d --wait --quiet-pull"
 
 log "web build"
-as_app sh -c "cd $DIR && pnpm --filter @idp/web build >/dev/null"
+quiet "web build" as_app sh -c "cd $DIR && pnpm --filter @idp/web build"
 
 # ---------------------------------------------------------------- services
 log "services"

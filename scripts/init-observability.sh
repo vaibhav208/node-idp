@@ -53,4 +53,7 @@ else
   unset token
   ok "INFLUXDB_ADMIN_TOKEN written to .env"
 fi
+# The container runs as its own user (not yours) on Linux, so it must be able to read the file.
+# The folder stays 0700, so on this machine only you can reach it.
+chmod 644 "$file"
 info "Neither the token nor the file is printed or committed (observability/.secrets/ is git-ignored)."
