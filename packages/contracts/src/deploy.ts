@@ -46,3 +46,37 @@ export const environmentResponse = z.object({
   workflow: z.string(),
 });
 export type EnvironmentResponse = z.infer<typeof environmentResponse>;
+
+/** What the builder shows for one module (from `module.yaml`). */
+export const moduleInfo = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  stage: z.enum(['setup', 'install', 'quality', 'build', 'package']),
+  requires: z.array(z.string()),
+  repeatable: z.boolean(),
+  params: z.record(
+    z.string(),
+    z.object({
+      type: z.enum(['string', 'number', 'boolean']),
+      description: z.string(),
+      default: z.union([z.string(), z.number(), z.boolean()]),
+      options: z.array(z.string()).optional(),
+      min: z.number().optional(),
+      max: z.number().optional(),
+    }),
+  ),
+});
+export const moduleListResponse = z.object({ modules: z.array(moduleInfo) });
+export type ModuleInfo = z.infer<typeof moduleInfo>;
+
+/** Result of checking a configuration without saving it. */
+export const previewResponse = z.object({
+  valid: z.boolean(),
+  /** Readable problems (module and parameter names, never values). */
+  problems: z.array(z.string()),
+  /** Present when valid: the settings as they would be stored, and the workflow they produce. */
+  spec: environmentSpec.optional(),
+  workflow: z.string().optional(),
+});
+export type PreviewResponse = z.infer<typeof previewResponse>;

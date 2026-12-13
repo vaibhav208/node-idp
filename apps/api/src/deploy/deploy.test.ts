@@ -1,4 +1,9 @@
-import { environmentResponse, errorResponse } from '@idp/contracts';
+import {
+  environmentResponse,
+  errorResponse,
+  moduleListResponse,
+  previewResponse,
+} from '@idp/contracts';
 import type { EnvironmentSpec } from '@idp/contracts';
 import { createLogger } from '@idp/logger';
 import { loadCatalog } from '@idp/pipeline-catalog';
@@ -223,5 +228,78 @@ describe('GET /apps/:name/environments/:env', () => {
     const res = await get(viewer);
     expect(res.statusCode).toBe(200);
     expect(environmentResponse.parse(res.json()).revision).toBe(2);
+  });
+});
+
+describe('preview and module list', () => {
+  const post = (ctx: ReturnType<typeof setup>, cookie: string, payload: unknown) =>
+    ctx.app.inject({
+      method: 'POST',
+      url: '/apps/hello/environments/dev/preview',
+      headers: { cookie, ...ORIGIN },
+      payload: payload as Record<string, unknown>,
+    });
+
+  it('previews a valid configuration without saving, for any signed-in user', async () => {
+    const ctx = setup();
+    const viewer = await signIn(ctx, 'dev', 'member');
+    const res = await post(ctx, viewer, body());
+    expect(res.statusCode).toBe(200);
+    const out = previewResponse.parse(res.json());
+    expect(out).toMatchObject({ valid: true, problems: [] });
+    expect(parse(out.workflow ?? '')).toHaveProperty('jobs.deploy-dev');
+    expect(out.spec?.deployPath).toBe('/var/www/idp/hello');
+    expect(ctx.saved).toHaveLength(0);
+  });
+
+  it('reports pipeline problems as data (200), without echoing values', async () => {
+    const ctx = setup();
+    const cookie = await signIn(ctx, 'owner', 'admin');
+    const res = await post(
+      ctx,
+      cookie,
+      body({
+        pipeline: [
+          { id: 'setup-node', params: { 'node-version': 'x;rm' } },
+          { id: 'upload-artifact' },
+        ],
+      }),
+    );
+    const out = previewResponse.parse(res.json());
+    expect(out.valid).toBe(false);
+    expect(out.problems.join()).toContain('node-version');
+    expect(res.body).not.toContain('x;rm');
+    expect(out.workflow).toBeUndefined();
+  });
+
+  it('needs a session', async () => {
+    const ctx = setup();
+    expect((await post(ctx, '', body())).statusCode).toBe(401);
+    expect((await ctx.app.inject({ method: 'GET', url: '/pipeline/modules' })).statusCode).toBe(
+      401,
+    );
+  });
+
+  it('lists the catalogue modules with their parameters', async () => {
+    const ctx = setup();
+    const cookie = await signIn(ctx, 'dev', 'member');
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: '/pipeline/modules',
+      headers: { cookie },
+    });
+    const { modules } = moduleListResponse.parse(res.json());
+    expect(modules.map((m) => m.id).sort()).toEqual([
+      'build',
+      'install-deps',
+      'lint',
+      'setup-node',
+      'test',
+      'upload-artifact',
+    ]);
+    expect(modules.find((m) => m.id === 'setup-node')?.params['node-version']).toMatchObject({
+      default: '24',
+      options: ['22', '24'],
+    });
   });
 });

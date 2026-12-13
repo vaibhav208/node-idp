@@ -25,11 +25,19 @@ export {
   environmentParams,
   environmentResponse,
   environmentSpec,
+  moduleInfo,
+  moduleListResponse,
   pipelineItem,
+  previewResponse,
   saveEnvironmentRequest,
   serverName,
 } from './deploy.ts';
-export type { EnvironmentResponse, EnvironmentSpec } from './deploy.ts';
+export type {
+  EnvironmentResponse,
+  EnvironmentSpec,
+  ModuleInfo,
+  PreviewResponse,
+} from './deploy.ts';
 export { ERROR_CODES, errorCode, errorResponse, validationIssue } from './errors.ts';
 export type { ErrorCode, ErrorResponse, ValidationIssue } from './errors.ts';
 export { checkStatus, healthResponse, readinessResponse } from './health.ts';

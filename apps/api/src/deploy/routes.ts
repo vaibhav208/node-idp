@@ -1,7 +1,14 @@
-import { environmentParams, environmentResponse, saveEnvironmentRequest } from '@idp/contracts';
-import type { EnvironmentResponse, EnvironmentSpec } from '@idp/contracts';
+import {
+  environmentParams,
+  environmentResponse,
+  moduleListResponse,
+  previewResponse,
+  saveEnvironmentRequest,
+} from '@idp/contracts';
+import type { EnvironmentResponse, EnvironmentSpec, PreviewResponse } from '@idp/contracts';
 import type { Catalog } from '@idp/pipeline-catalog';
 import { generateWorkflow, resolvePipeline } from '@idp/pipeline-engine';
+import type { z } from 'zod';
 import type { FastifyInstance, preHandlerAsyncHookHandler } from 'fastify';
 import { HttpError } from '../errors.ts';
 import type { ZodTypeProvider } from '../zod.ts';
@@ -30,6 +37,26 @@ export function createDeployRoutes(options: DeployRoutesOptions) {
       platformRepo: options.platformRepo,
       modulesRef: spec.modulesRef,
     });
+  }
+
+  type Body = z.infer<typeof saveEnvironmentRequest>;
+  function buildSpec(
+    app: string,
+    body: Body,
+  ): { ok: true; spec: EnvironmentSpec } | { ok: false; problems: readonly string[] } {
+    const resolved = resolvePipeline(options.catalog, body.pipeline);
+    if (!resolved.ok) return resolved;
+    return {
+      ok: true,
+      spec: {
+        server: body.server,
+        port: body.port,
+        memoryMb: body.memoryMb,
+        deployPath: deployPathOf(app),
+        modulesRef: options.modulesRef,
+        pipeline: resolved.steps.map((s) => ({ id: s.id, params: { ...s.params } })),
+      },
+    };
   }
 
   return function plugin(
@@ -106,6 +133,46 @@ export function createDeployRoutes(options: DeployRoutesOptions) {
             };
         }
       },
+    );
+
+    // The builder's live check: same rules as saving, nothing is written.
+    api.post(
+      '/apps/:name/environments/:env/preview',
+      {
+        schema: {
+          params: environmentParams,
+          body: saveEnvironmentRequest,
+          response: { 200: previewResponse },
+        },
+        preHandler: options.requireViewer,
+      },
+      (request): PreviewResponse => {
+        const { name, env } = request.params;
+        const built = buildSpec(name, request.body);
+        if (!built.ok) return { valid: false, problems: [...built.problems] };
+        return {
+          valid: true,
+          problems: [],
+          spec: built.spec,
+          workflow: render(name, env, built.spec),
+        };
+      },
+    );
+
+    api.get(
+      '/pipeline/modules',
+      { schema: { response: { 200: moduleListResponse } }, preHandler: options.requireViewer },
+      () => ({
+        modules: [...options.catalog.modules.values()].map((m) => ({
+          id: m.id,
+          name: m.name,
+          description: m.description,
+          stage: m.stage,
+          requires: m.requires,
+          repeatable: m.repeatable,
+          params: m.params,
+        })),
+      }),
     );
 
     api.get(
