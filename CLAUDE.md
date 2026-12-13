@@ -201,10 +201,10 @@ The sections above describe the **target** design; no platform code exists yet. 
 
 ### Next steps, in order
 
-1. User: confirm M0.1 (review the Reconstructed D-numbers, pick a licence) and M0.2; add MFA to the IAM user and a budget alert.
-2. User: confirm M0.3, M0.4a–c. Delete everything: `bash scripts/tf.sh destroy -s app-deploy-access -i hello-dev`, `... -s app-route -i hello`, `... -s ec2-node-host -i web-1`, then `bash scripts/teardown.sh`.
-3. User: raise `BUDGET_MONTHLY_USD` (~$40/month now: NAT ~$7, `web-1` ~$8, ALB ~$25); delete the `trust-test` branch of `node-idp-apps/hello-node`.
-4. Stage A (infrastructure) is complete; M1.4–M1.6 done. Next per `PROJECT_STEPS.md`: M1.7 observability (Compose profile: Grafana, Loki, Alloy, Telegraf, InfluxDB 3 Core), then M1.8 pipeline engine.
+1. **Owner checks (all done offline so far):** sign in, upload a ZIP on *New app* (creates a real repo in `node-idp-apps`), open the app and arrange a pipeline; confirm the milestones marked "user to confirm". Add MFA to the IAM user and a budget alert; AWS is currently **fully destroyed** (2026-12-13, `teardown.sh --check` clean).
+2. **Needs AWS (costs about $40/month while up; ask first):** Phase 3 servers through a tf-runner (create/list/destroy `ec2-node-host` stacks, rows in `inventory.servers`), Phase 6 Review + Apply (OIDC role stack `app-deploy-access`, push the generated workflow with a *merge* commit (the port's `commitFiles` currently replaces the tree), set the `IDP_*` repo variables and environment, run the pipeline, track it), then a full deploy test of `modules-v0.2.0`.
+3. Phase 7 dashboard (status, history, rollback, logs, metrics), Phase 8 hardening (try dropping the GitHub App's *Administration* permission, rate limits, backups, root TF state in S3), Phase 9 host the IDP on EC2.
+4. Known follow-ups: `modules-v0.1.1`-style AssumeRole retry reduction, PM2 cluster mode, raise `BUDGET_MONTHLY_USD`, API returns 400 before 401 for PUT/POST with an invalid body and no session (validation runs before auth).
 
 
 ## Known gotchas
