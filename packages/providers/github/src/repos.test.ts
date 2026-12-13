@@ -336,6 +336,21 @@ describe('secrets and variable lists', () => {
     expect(calls[0]?.path).toBe('/repos/node-idp-apps/hello/actions/runs');
   });
 
+  it('recognises a taken repository name from the 422 field errors', async () => {
+    const { host } = make(() => ({
+      status: 422,
+      json: {
+        message: 'Repository creation failed.',
+        errors: [
+          { resource: 'Repository', field: 'name', message: 'name already exists on this account' },
+        ],
+      },
+    }));
+    await expect(host.createRepository({ name: 'temp' })).rejects.toMatchObject({
+      reason: 'already_exists',
+    });
+  });
+
   it('deletes by name', async () => {
     const { host, calls } = make(() => ({ status: 204 }));
     await host.deleteVariable('hello', 'A');

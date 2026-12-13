@@ -93,8 +93,21 @@ export function createGitHubRepositories(options: GitHubRepositoriesOptions): Re
     if (response.ok)
       return response.status === 204 ? null : await response.json().catch(() => null);
 
-    const detail = (await response.json().catch(() => null)) as { message?: unknown } | null;
-    const text = typeof detail?.message === 'string' ? detail.message : '';
+    const detail = (await response.json().catch(() => null)) as {
+      message?: unknown;
+      errors?: unknown;
+    } | null;
+    // GitHub puts the useful part of a 422 in errors[].message ("name already exists on this account").
+    const fieldErrors = Array.isArray(detail?.errors)
+      ? detail.errors.map((e: unknown) =>
+          typeof e === 'object' && e !== null && 'message' in e && typeof e.message === 'string'
+            ? e.message
+            : '',
+        )
+      : [];
+    const text = [typeof detail?.message === 'string' ? detail.message : '', ...fieldErrors].join(
+      ' ',
+    );
     let reason: RepositoryErrorReason = 'upstream';
     if (response.status === 404) reason = 'not_found';
     else if (response.status === 429 || response.headers.get('x-ratelimit-remaining') === '0') {
