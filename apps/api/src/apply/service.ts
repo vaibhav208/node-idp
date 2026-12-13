@@ -6,6 +6,8 @@ import { generateWorkflow, roleVariable } from '@idp/pipeline-engine';
 import type { ApplyStore, ApplyTarget } from './store.ts';
 
 export interface ApplyServiceOptions {
+  /** True while something else (deleting the app) makes an apply unsafe. */
+  readonly blocked?: (app: string) => boolean;
   readonly store: ApplyStore;
   readonly runner: InfrastructureRunner;
   readonly host: RepositoryHost;
@@ -141,9 +143,10 @@ export function createApplyService(options: ApplyServiceOptions) {
       env: string,
       actorId: string,
       correlationId: string,
-    ): Promise<ApplyRun | 'running' | 'not_found' | 'server_not_ready'> {
+    ): Promise<ApplyRun | 'running' | 'blocked' | 'not_found' | 'server_not_ready'> {
       const k = key(app, env);
       if (runs.get(k)?.state === 'running') return 'running';
+      if (options.blocked?.(app)) return 'blocked';
       const target = await store.load(app, env);
       if (!target) return 'not_found';
       if (target.server.status !== 'ready') return 'server_not_ready';
@@ -212,6 +215,10 @@ export function createApplyService(options: ApplyServiceOptions) {
       return run;
     },
 
+    /** True while any environment of the app is being applied. */
+    isApplying(app: string): boolean {
+      return [...runs].some(([k, r]) => k.startsWith(`${app}/`) && r.state === 'running');
+    },
     get(app: string, env: string): ApplyRun | null {
       return runs.get(key(app, env)) ?? null;
     },

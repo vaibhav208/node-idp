@@ -2,6 +2,7 @@
 // schemas in @idp/contracts, so a contract change shows up as a type error
 // here and a mismatch at runtime becomes a clear ApiError, never bad data.
 import {
+  pipelineRunsResponse,
   runtimeConfigResponse,
   appConfigResponse,
   appListResponse,
@@ -20,6 +21,7 @@ import {
   userListResponse,
 } from '@idp/contracts';
 import type {
+  PipelineRunsResponse,
   PutRuntimeConfigRequest,
   RuntimeConfigResponse,
   AppConfigResponse,
@@ -358,5 +360,13 @@ export function deleteRuntimeConfig(app: string, env: string, key: string): Prom
   return request(`${runtimePath(app, env)}/${encodeURIComponent(key)}`, {
     method: 'DELETE',
     okStatuses: [204],
+  });
+}
+
+/** GET /apps/:name/runs: the latest pipeline runs from GitHub Actions. */
+export function getPipelineRuns(app: string, signal?: AbortSignal): Promise<PipelineRunsResponse> {
+  return request(`/apps/${encodeURIComponent(app)}/runs`, {
+    parser: pipelineRunsResponse,
+    signal,
   });
 }

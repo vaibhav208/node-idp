@@ -30,6 +30,19 @@ const publicKey = z.object({ key_id: z.string().min(1), key: z.string().min(1) }
 const variableList = z.object({
   variables: z.array(z.object({ name: z.string(), value: z.string() })),
 });
+const runList = z.object({
+  workflow_runs: z.array(
+    z.object({
+      id: z.number().int(),
+      status: z.string().nullable(),
+      conclusion: z.string().nullable(),
+      html_url: z.url(),
+      head_sha: z.string(),
+      head_branch: z.string().nullable(),
+      created_at: z.string(),
+    }),
+  ),
+});
 const secretList = z.object({ secrets: z.array(z.object({ name: z.string() })) });
 
 /** GitHub's secret format: a libsodium sealed box to the repo's public key, base64. */
@@ -219,6 +232,20 @@ export function createGitHubRepositories(options: GitHubRepositoriesOptions): Re
     async listVariables(repo) {
       const body = await call('GET', `${repoPath(repo)}/actions/variables?per_page=100`);
       return variableList.parse(body).variables;
+    },
+
+    async listRuns(repo, limit) {
+      const n = Math.min(Math.max(Math.trunc(limit), 1), 30);
+      const body = await call('GET', `${repoPath(repo)}/actions/runs?per_page=${n}`);
+      return runList.parse(body).workflow_runs.map((r) => ({
+        id: r.id,
+        status: r.status ?? 'queued',
+        conclusion: r.conclusion,
+        url: r.html_url,
+        sha: r.head_sha,
+        branch: r.head_branch,
+        createdAt: r.created_at,
+      }));
     },
 
     async listSecretNames(repo) {

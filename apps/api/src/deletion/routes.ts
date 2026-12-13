@@ -42,6 +42,12 @@ export function createDeletionRoutes(options: DeletionRoutesOptions) {
         const started = await options.service.start(name, user.id, request.id);
         if (started === 'running')
           throw new HttpError(409, 'CONFLICT', 'This app is already being deleted');
+        if (started === 'blocked')
+          throw new HttpError(
+            409,
+            'CONFLICT',
+            'An apply is running for this app; wait for it to finish',
+          );
         if (started === 'not_found') throw new HttpError(404, 'NOT_FOUND', 'No such app');
         request.log.info({ app: name }, 'app deletion started');
         return reply.code(202).send(started);

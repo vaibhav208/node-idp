@@ -161,7 +161,9 @@ async function main(): Promise<void> {
   // Server management needs the AWS account and region (the AWS keys themselves stay with tf.sh).
   const runner = createTerraformRunner({ repoRoot: REPO_ROOT, logger });
   let servers;
-  let apply;
+  // Apply and delete must not run on the same app at once; each asks the other.
+  let deletion: { service: ReturnType<typeof createDeletionService> } | undefined;
+  let apply: { service: ReturnType<typeof createApplyService> } | undefined;
   const { AWS_ACCOUNT_ID: awsAccountId, AWS_REGION: awsRegion } = config.aws;
   if (awsAccountId !== undefined && awsRegion !== undefined) {
     const store = createPrismaServerStore(prisma, { awsAccountId, region: awsRegion });
@@ -181,6 +183,7 @@ async function main(): Promise<void> {
       const prefix = config.app.IDP_NAME_PREFIX;
       apply = {
         service: createApplyService({
+          blocked: (name) => deletion?.service.isDeleting(name) ?? false,
           store: createPrismaApplyStore(prisma),
           runner,
           host: apps.host,
@@ -196,11 +199,11 @@ async function main(): Promise<void> {
     logger.warn('AWS_ACCOUNT_ID or AWS_REGION not set: creating servers is disabled');
   }
   // Deleting an app needs the repo host, Terraform and the AWS scripts.
-  let deletion;
   if (apps && servers) {
     const scripts = createScriptRunner(REPO_ROOT);
     deletion = {
       service: createDeletionService({
+        blocked: (name) => apply?.service.isApplying(name) ?? false,
         store: createPrismaDeletionStore(prisma),
         runner,
         host: apps.host,

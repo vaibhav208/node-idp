@@ -44,7 +44,7 @@ function target(
 }
 
 function setup(
-  opts: { target?: ApplyTarget | null; failStack?: string } = {},
+  opts: { target?: ApplyTarget | null; failStack?: string; blocked?: boolean } = {},
   hostOverrides: Partial<RepositoryHost> = {},
 ) {
   const calls: string[] = [];
@@ -105,6 +105,7 @@ function setup(
     },
   };
   const service = createApplyService({
+    blocked: () => opts.blocked === true,
     store,
     runner,
     host,
@@ -208,6 +209,19 @@ describe('apply service', () => {
     await t.service.idle();
     expect(await t.service.start('hello', 'prod', 'u1', 'c3')).toMatchObject({ state: 'running' });
     await t.service.idle();
+  });
+
+  it('does not start while the app is being deleted, and says when an apply is running', async () => {
+    const blocked = setup({ blocked: true });
+    expect(await blocked.service.start('hello', 'prod', 'u1', 'c1')).toBe('blocked');
+    expect(blocked.calls).toEqual([]);
+    const t = setup();
+    expect(t.service.isApplying('hello')).toBe(false);
+    await t.service.start('hello', 'prod', 'u1', 'c2');
+    expect(t.service.isApplying('hello')).toBe(true);
+    expect(t.service.isApplying('other')).toBe(false);
+    await t.service.idle();
+    expect(t.service.isApplying('hello')).toBe(false);
   });
 
   it('reports unknown targets and servers that are not ready', async () => {

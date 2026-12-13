@@ -44,6 +44,18 @@ function setup() {
     },
     deleteRepository: () => Promise.reject(new Error('unused')),
     downloadArchive: () => Promise.reject(new Error('unused')),
+    listRuns: () =>
+      Promise.resolve([
+        {
+          id: 9,
+          status: 'completed',
+          conclusion: 'success',
+          url: 'https://github.com/node-idp-apps/hello/actions/runs/9',
+          sha: 'abc1234',
+          branch: 'main',
+          createdAt: '2026-12-13T10:00:00Z',
+        },
+      ]),
     deleteSecret: (_r, n) => {
       secrets.delete(n);
       return Promise.resolve();
@@ -151,6 +163,26 @@ describe('app config routes', () => {
       data: { variables: ['LOG_LEVEL'], secrets: ['DB_PASSWORD'] },
     });
     expect(appConfigResponse.parse(res.json()).secrets).toEqual(['DB_PASSWORD']);
+  });
+
+  it('lists the pipeline runs for viewers; unknown apps are 404', async () => {
+    const ctx = setup();
+    const cookie = await signIn(ctx, 'member');
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: '/apps/hello/runs',
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ runs: [{ id: 9, conclusion: 'success', sha: 'abc1234' }] });
+    const none = await ctx.app.inject({
+      method: 'GET',
+      url: '/apps/nope/runs',
+      headers: { cookie },
+    });
+    expect(none.statusCode).toBe(404);
+    const anon = await ctx.app.inject({ method: 'GET', url: '/apps/hello/runs' });
+    expect(anon.statusCode).toBe(401);
   });
 
   it('refuses reserved and malformed names, and writes nothing', async () => {

@@ -14,6 +14,7 @@ export type {
   CommitInfo,
   CreateRepositoryRequest,
   RepositoryErrorReason,
+  PipelineRun,
   RepositoryHost,
   RepositoryInfo,
 } from './repository.ts';

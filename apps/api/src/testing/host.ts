@@ -12,6 +12,7 @@ export const configHostStubs: Pick<
   | 'deleteSecret'
   | 'deleteRepository'
   | 'downloadArchive'
+  | 'listRuns'
 > = {
   listVariables: unused,
   listSecretNames: unused,
@@ -20,4 +21,5 @@ export const configHostStubs: Pick<
   deleteSecret: unused,
   deleteRepository: unused,
   downloadArchive: unused,
+  listRuns: unused,
 };

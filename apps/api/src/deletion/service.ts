@@ -18,6 +18,8 @@ export type BackupWriter = (
 ) => Promise<{ readonly location: string }>;
 
 export interface DeletionServiceOptions {
+  /** True while an apply is running on the app (deleting then would race it). */
+  readonly blocked?: (app: string) => boolean;
   readonly store: DeletionStore;
   readonly runner: InfrastructureRunner;
   readonly host: RepositoryHost;
@@ -221,8 +223,9 @@ export function createDeletionService(options: DeletionServiceOptions) {
       app: string,
       actorId: string,
       correlationId: string,
-    ): Promise<ApplyRun | 'running' | 'not_found'> {
+    ): Promise<ApplyRun | 'running' | 'blocked' | 'not_found'> {
       if (runs.get(app)?.state === 'running') return 'running';
+      if (options.blocked?.(app)) return 'blocked';
       const target = await store.load(app);
       if (!target) return 'not_found';
 
@@ -275,6 +278,9 @@ export function createDeletionService(options: DeletionServiceOptions) {
       return run;
     },
 
+    isDeleting(app: string): boolean {
+      return runs.get(app)?.state === 'running';
+    },
     get(app: string): ApplyRun | null {
       return runs.get(app) ?? null;
     },

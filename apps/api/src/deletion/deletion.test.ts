@@ -42,6 +42,7 @@ interface Opts {
   target?: DeletionTarget | null;
   failAt?: 'backup' | 'remote' | 'destroy' | 'repo' | 'remove';
   repoGone?: boolean;
+  blocked?: boolean;
 }
 function setup(opts: Opts = {}) {
   const calls: string[] = [];
@@ -95,6 +96,7 @@ function setup(opts: Opts = {}) {
     },
   };
   const service = createDeletionService({
+    blocked: () => opts.blocked === true,
     store,
     runner,
     host,
@@ -257,6 +259,19 @@ describe('deletion service', () => {
     expect(await t.service.start('hello', 'u1', 'c2')).toBe('running');
     await t.service.idle();
     expect(await setup({ target: null }).service.start('x', 'u', 'c')).toBe('not_found');
+  });
+});
+
+describe('deletion and apply exclude each other', () => {
+  it('does not delete while an apply is running, and reports its own run', async () => {
+    const t = setup({ blocked: true });
+    expect(await t.service.start('hello', 'u1', 'c1')).toBe('blocked');
+    expect(t.calls).toEqual([]);
+    const free = setup();
+    expect(free.service.isDeleting('hello')).toBe(false);
+    await free.service.start('hello', 'u1', 'c1');
+    expect(free.service.isDeleting('hello')).toBe(true);
+    await free.service.idle();
   });
 });
 

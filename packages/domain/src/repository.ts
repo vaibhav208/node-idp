@@ -33,6 +33,20 @@ export interface RepositoryHost {
   deleteRepository(repo: string): Promise<void>;
   /** The code at `ref` as a .tar.gz, for backups. Refuses archives bigger than `maxBytes`. */
   downloadArchive(repo: string, ref: string, maxBytes: number): Promise<Uint8Array>;
+  /** The latest pipeline (GitHub Actions) runs, newest first. */
+  listRuns(repo: string, limit: number): Promise<PipelineRun[]>;
+}
+
+export interface PipelineRun {
+  readonly id: number;
+  /** queued | in_progress | completed (GitHub's word). */
+  readonly status: string;
+  /** success | failure | cancelled | ... once completed, else null. */
+  readonly conclusion: string | null;
+  readonly url: string;
+  readonly sha: string;
+  readonly branch: string | null;
+  readonly createdAt: string;
 }
 
 export interface CreateRepositoryRequest {

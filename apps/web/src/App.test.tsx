@@ -312,6 +312,7 @@ describe('app page (pipeline builder)', () => {
   function open(user: object, routes: Record<string, Handler> = {}) {
     const stub = stubApi(user, {
       'GET /api/pipeline/modules': () => json(200, { modules: MODULES }),
+      'GET /api/apps/hello/runs': () => json(200, { runs: [] }),
       'GET /api/apps/hello/config': () => json(200, { variables: [], secrets: [] }),
       'GET /api/apps/hello/environments/dev': notFound,
       ...routes,
@@ -421,7 +422,7 @@ describe('app page (pipeline builder)', () => {
     );
   });
 
-  it('suggests known servers in the server field, and still works if the list fails', async () => {
+  it('offers known servers in a dropdown (a typed field if the list is empty)', async () => {
     open(ADMIN, {
       'GET /api/servers': () =>
         json(200, {
@@ -437,13 +438,11 @@ describe('app page (pipeline builder)', () => {
         }),
     });
     await screen.findByText('1. Set up Node.js');
-    const option = await waitFor(() => {
-      const found = document.querySelector('#known-servers option[value="web-9"]');
-      if (!found) throw new Error('not yet');
-      return found;
-    });
-    expect(option.textContent).toBe('public IP, t3.micro, ready');
-    expect(screen.getByPlaceholderText('web-1').getAttribute('list')).toBe('known-servers');
+    const select = await screen.findByRole('combobox', { name: 'Server' });
+    const option = within(select).getByRole('option', { name: /web-9/ });
+    expect(option.textContent).toBe('web-9: public IP, t3.micro, ready');
+    fireEvent.change(select, { target: { value: 'web-9' } });
+    expect((select as HTMLSelectElement).value).toBe('web-9');
   });
 });
 
@@ -516,6 +515,7 @@ describe('apply panel', () => {
   };
   const routes = (extra: Record<string, Handler> = {}): Record<string, Handler> => ({
     'GET /api/pipeline/modules': () => json(200, { modules: [] }),
+    'GET /api/apps/hello/runs': () => json(200, { runs: [] }),
     'GET /api/apps/hello/config': () => json(200, { variables: [], secrets: [] }),
     'GET /api/servers': () => json(200, { servers: [] }),
     'GET /api/apps/hello/environments/dev': () =>
@@ -801,6 +801,7 @@ describe('variables and secrets on the app page', () => {
     'GET /api/servers': () => json(200, { servers: [] }),
     'GET /api/apps/hello/environments/dev': () =>
       json(404, { error: { code: 'NOT_FOUND', message: 'none', requestId: 'r' } }),
+    'GET /api/apps/hello/runs': () => json(200, { runs: [] }),
     'GET /api/apps/hello/config': () =>
       json(200, { variables: [{ name: 'LOG_LEVEL', value: 'debug' }], secrets: ['DB_PASSWORD'] }),
     ...extra,
@@ -863,6 +864,7 @@ describe('delete app panel', () => {
     'GET /api/servers': () => json(200, { servers: [] }),
     'GET /api/apps/hello/environments/dev': () =>
       json(404, { error: { code: 'NOT_FOUND', message: 'none', requestId: 'r' } }),
+    'GET /api/apps/hello/runs': () => json(200, { runs: [] }),
     'GET /api/apps/hello/config': () => json(200, { variables: [], secrets: [] }),
     ...extra,
   });

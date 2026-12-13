@@ -15,6 +15,7 @@ import type { EnvironmentInput } from '../api/client.ts';
 import { useUser } from '../auth/AuthContext.tsx';
 import { DeletePanel } from '../pipeline/DeletePanel.tsx';
 import { ConfigPanel } from '../pipeline/ConfigPanel.tsx';
+import { RunsPanel } from '../pipeline/RunsPanel.tsx';
 import { RuntimePanel } from '../pipeline/RuntimePanel.tsx';
 import { ApplyPanel } from '../pipeline/ApplyPanel.tsx';
 import { Builder, newEntry } from '../pipeline/Builder.tsx';
@@ -168,16 +169,36 @@ export function AppPage() {
         </label>
         <label className="text-sm">
           <span className="mb-1 block font-medium">Server</span>
-          <input
-            value={server}
-            onChange={(e) => {
-              setServer(e.target.value);
-            }}
-            className={field}
-            placeholder="web-1"
-            list="known-servers"
-            spellCheck={false}
-          />
+          {servers.length > 0 ? (
+            <select
+              value={server}
+              onChange={(e) => {
+                setServer(e.target.value);
+              }}
+              className={field}
+            >
+              <option value="">Choose a server…</option>
+              {/* A saved server that is gone or not ready stays visible, so it can be seen and changed. */}
+              {servers.some((srv) => srv.name === server) || server === '' ? null : (
+                <option value={server}>{server} (unknown)</option>
+              )}
+              {servers.map((srv) => (
+                <option key={srv.name} value={srv.name} disabled={srv.status !== 'ready'}>
+                  {`${srv.name}: ${srv.placement === 'public_ip' ? 'public IP' : 'private + ALB'}, ${srv.instanceType}, ${srv.status}`}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              value={server}
+              onChange={(e) => {
+                setServer(e.target.value);
+              }}
+              className={field}
+              placeholder="web-1"
+              spellCheck={false}
+            />
+          )}
         </label>
         <label className="text-sm">
           <span className="mb-1 block font-medium">Port</span>
@@ -206,14 +227,6 @@ export function AppPage() {
           />
         </label>
       </div>
-
-      <datalist id="known-servers">
-        {servers.map((srv) => (
-          <option key={srv.name} value={srv.name}>
-            {`${srv.placement === 'public_ip' ? 'public IP' : 'private + ALB'}, ${srv.instanceType}, ${srv.status}`}
-          </option>
-        ))}
-      </datalist>
 
       {modules === null ? (
         error ? null : (
@@ -277,6 +290,7 @@ export function AppPage() {
           <span className="text-sm text-slate-500">Viewers can look but not save.</span>
         ) : null}
       </div>
+      <RunsPanel app={name} />
       <ConfigPanel app={name} canEdit={canSave} />
       {revision !== null && envValid ? (
         <RuntimePanel key={env} app={name} env={env} canEdit={canSave} />

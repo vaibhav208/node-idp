@@ -61,6 +61,21 @@ export const putAppConfigRequest = z.object({
 });
 export type PutAppConfigRequest = z.input<typeof putAppConfigRequest>;
 
+/** The latest GitHub Actions runs of the app's pipeline. */
+export const pipelineRunsResponse = z.object({
+  runs: z.array(
+    z.object({
+      id: z.number().int(),
+      status: z.string(),
+      conclusion: z.string().nullable(),
+      url: z.url(),
+      sha: z.string(),
+      branch: z.string().nullable(),
+      createdAt: z.string(),
+    }),
+  ),
+});
+export type PipelineRunsResponse = z.infer<typeof pipelineRunsResponse>;
 export const appConfigParams = z.object({ name: appName });
 export const appConfigItemParams = z.object({
   name: appName,

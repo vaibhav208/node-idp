@@ -1,5 +1,6 @@
 import {
   appConfigItemParams,
+  pipelineRunsResponse,
   putRuntimeConfigRequest,
   runtimeConfigItemParams,
   runtimeConfigParams,
@@ -63,6 +64,15 @@ export function createConfigRoutes(options: ConfigRoutesOptions) {
           secrets: secrets.filter((n) => !reserved(n)),
         };
       },
+    );
+
+    api.get(
+      '/apps/:name/runs',
+      {
+        schema: { params: appConfigParams, response: { 200: pipelineRunsResponse } },
+        preHandler: options.requireViewer,
+      },
+      async (request) => ({ runs: await host.listRuns(await repo(request.params.name), 10) }),
     );
 
     api.put(

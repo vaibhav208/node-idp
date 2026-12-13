@@ -32,6 +32,8 @@ export function createApplyRoutes(options: ApplyRoutesOptions) {
         const started = await options.service.start(name, env, user.id, request.id);
         if (started === 'running')
           throw new HttpError(409, 'CONFLICT', 'An apply is already running for this environment');
+        if (started === 'blocked')
+          throw new HttpError(409, 'CONFLICT', 'This app is being deleted');
         if (started === 'not_found')
           throw new HttpError(404, 'NOT_FOUND', 'Save the environment first');
         if (started === 'server_not_ready')

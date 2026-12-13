@@ -304,6 +304,38 @@ describe('secrets and variable lists', () => {
     expect(await host.listSecretNames('hello')).toEqual(['S']);
   });
 
+  it('lists the latest pipeline runs, newest first', async () => {
+    const { host, calls } = make(() => ({
+      json: {
+        total_count: 1,
+        workflow_runs: [
+          {
+            id: 5,
+            status: 'completed',
+            conclusion: 'success',
+            html_url: 'https://github.com/node-idp-apps/hello/actions/runs/5',
+            head_sha: 'abc1234',
+            head_branch: 'main',
+            created_at: '2026-12-13T10:00:00Z',
+            extra: 1,
+          },
+        ],
+      },
+    }));
+    expect(await host.listRuns('hello', 500)).toEqual([
+      {
+        id: 5,
+        status: 'completed',
+        conclusion: 'success',
+        url: 'https://github.com/node-idp-apps/hello/actions/runs/5',
+        sha: 'abc1234',
+        branch: 'main',
+        createdAt: '2026-12-13T10:00:00Z',
+      },
+    ]);
+    expect(calls[0]?.path).toBe('/repos/node-idp-apps/hello/actions/runs');
+  });
+
   it('deletes by name', async () => {
     const { host, calls } = make(() => ({ status: 204 }));
     await host.deleteVariable('hello', 'A');
