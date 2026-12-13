@@ -3,7 +3,7 @@
 # The host has no public address: the tunnel is the only way in, and it needs your AWS credentials.
 #
 #   bash scripts/idp-open.sh             UI on IDP_PUBLIC_URL's port (default http://127.0.0.1:5173)
-#   bash scripts/idp-open.sh --grafana   Grafana on http://127.0.0.1:3001
+#   bash scripts/idp-open.sh --grafana   Grafana on http://127.0.0.1:3001/grafana/
 #
 # Stop any local `pnpm dev:web` first (same port). Ctrl-C closes the tunnel.
 set -euo pipefail
@@ -12,7 +12,7 @@ set -euo pipefail
 
 remote=8080 local_port='' label=UI
 case ${1:-} in
-  --grafana) remote=3001; local_port=3001; label=Grafana ;;
+  --grafana) remote=3001; local_port=3001; label="Grafana (open /grafana/)" ;;
   -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
   '') ;;
   *) die "unknown option: $1" ;;

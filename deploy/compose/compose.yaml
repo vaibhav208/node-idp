@@ -105,6 +105,9 @@ services:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run scripts/init-secrets.sh}
       GF_USERS_ALLOW_SIGN_UP: 'false'
+      # Served under /grafana/ so one Nginx door (and the ALB) can reach it next to the UI.
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://127.0.0.1:3001/grafana/}
+      GF_SERVER_SERVE_FROM_SUB_PATH: 'true'
       GF_AUTH_ANONYMOUS_ENABLED: 'false'
       GF_ANALYTICS_REPORTING_ENABLED: 'false'
       GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'

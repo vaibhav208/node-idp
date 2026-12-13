@@ -154,7 +154,7 @@ Open it:  http://idp-alb-123456789.ap-south-1.elb.amazonaws.com:8080   (only fro
 1. **Add that address as a redirect URI** in your GitHub OAuth App (step 1.3): `http://<that-address>/api/auth/github/callback`. The load balancer address changes every time the stack is rebuilt from scratch, so do this again after each rebuild (`idp-up.sh` reminds you).
 2. Open the address in your browser **from the same network** (the load balancer only admits `PLATFORM_INGRESS_CIDRS`; it is plain HTTP, so keep that list to your own address). Sign in with GitHub.
 3. No public address wanted? Leave `PLATFORM_INGRESS_CIDRS` empty and use the SSM tunnel instead: `bash scripts/idp-open.sh` opens the UI at `http://127.0.0.1:5173` (stop any local `pnpm dev:web` first). The OAuth callback from step 1.3 then stays as it is.
-4. Grafana (monitoring) is reachable through a tunnel: `bash scripts/idp-open.sh --grafana` → http://127.0.0.1:3001, user `admin`, password = `GRAFANA_ADMIN_PASSWORD` in your `.env`.
+4. Grafana (monitoring) is on the same address: `http://<that-address>/grafana/`, user `admin`, password = `GRAFANA_ADMIN_PASSWORD` in your `.env`. Dashboard: *IDP overview*. (Without the load-balancer door: `bash scripts/idp-open.sh --grafana`, then http://127.0.0.1:3001/grafana/.)
 
 ### Option B: on your own machine
 
@@ -166,7 +166,7 @@ pnpm db:up && pnpm db:migrate                       # local Postgres 18 and the 
 pnpm start:api                                      # terminal 1: API on 127.0.0.1:3000
 pnpm start:worker                                   # terminal 2: outbox relay and audit handlers
 pnpm dev:web                                        # terminal 3: UI on http://127.0.0.1:5173
-# optional monitoring: pnpm obs:init && pnpm obs:up   (Grafana on http://127.0.0.1:3001)
+# optional monitoring: pnpm obs:init && pnpm obs:up   (Grafana on http://127.0.0.1:3001/grafana/)
 ```
 
 ---
@@ -208,7 +208,7 @@ The generated workflow runs on every push to `main` (and on **Run workflow** in 
 |---|---|
 | Update the hosted platform to the latest code on GitHub | `git push`, then `bash scripts/idp-up.sh` |
 | Deploy a specific tag or branch | `bash scripts/idp-up.sh --ref <tag-or-branch>` |
-| Open the UI / Grafana through the tunnel | `bash scripts/idp-open.sh` / `--grafana` |
+| Open the UI / Grafana through the tunnel (no load-balancer door) | `bash scripts/idp-open.sh` / `--grafana` |
 | Back up the local platform database | `pnpm db:backup` (lists/restores: `bash scripts/db-backup.sh`) |
 | Read-only checks of the shared infrastructure | `bash scripts/verify-platform.sh` |
 | Look at a server | `bash scripts/ssm-run.sh -s <server> -d Inspect` |

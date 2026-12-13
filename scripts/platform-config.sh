@@ -35,7 +35,7 @@ case $cmd in
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
     chmod 700 "$tmp"
-    overrides='AWS_AUTH_METHOD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_PROFILE API_HOST POSTGRES_HOST IDP_PUBLIC_URL TRUST_PROXY LOG_DIR OTEL_EXPORTER_OTLP_ENDPOINT GITHUB_APP_PRIVATE_KEY_FILE'
+    overrides='AWS_AUTH_METHOD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_PROFILE API_HOST POSTGRES_HOST IDP_PUBLIC_URL GRAFANA_ROOT_URL TRUST_PROXY LOG_DIR OTEL_EXPORTER_OTLP_ENDPOINT GITHUB_APP_PRIVATE_KEY_FILE'
     # Keep every setting except the ones the host sets itself; drop comments and blanks (size).
     ( umask 077
       awk -v drop="$overrides" '
@@ -53,6 +53,7 @@ case $cmd in
         # Through the ALB the address people open is the ALB's; otherwise it is the tunnel's (your local port).
         if [ -n "${IDP_PUBLIC_URL_HOST:-}" ]; then
           echo "IDP_PUBLIC_URL=$IDP_PUBLIC_URL_HOST"
+          echo "GRAFANA_ROOT_URL=${IDP_PUBLIC_URL_HOST%/}/grafana/"
           echo "TRUST_PROXY=true"
         else
           echo "IDP_PUBLIC_URL=$(env_get IDP_PUBLIC_URL)"

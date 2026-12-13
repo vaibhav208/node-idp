@@ -107,5 +107,5 @@ if [ -n "$platform_url" ]; then
 else
   info "Open it:   bash scripts/idp-open.sh        (an SSM tunnel; nothing is exposed to the internet)"
 fi
-info "Monitoring: Grafana is on the host (127.0.0.1:3001); bash scripts/idp-open.sh --grafana"
+info "Monitoring: Grafana is at <address>/grafana/ (same door as the UI); or: bash scripts/idp-open.sh --grafana"
 info "Take it all down again: bash scripts/idp-down.sh"

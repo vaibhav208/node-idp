@@ -183,6 +183,7 @@ systemctl daemon-reload
 # Nginx: the UI and /api on port 8080. The host has no public address; its security group
 # admits only the ALB (and only when PLATFORM_INGRESS_CIDRS is set).
 cat >/etc/nginx/conf.d/idp-platform.conf <<NGINX
+map \$http_upgrade \$connection_upgrade { default upgrade; '' close; }
 server {
   listen 8080;  # reachable only through the ALB (security group) or the SSM tunnel
   server_name _;
@@ -193,6 +194,12 @@ server {
     proxy_set_header Host \$host;
     proxy_set_header X-Request-Id \$request_id;
     proxy_read_timeout 120s;
+  }
+  location /grafana/ {
+    proxy_pass http://127.0.0.1:3001;
+    proxy_set_header Host \$host;
+    proxy_set_header Upgrade \$http_upgrade;
+    proxy_set_header Connection \$connection_upgrade;
   }
   location / {
     try_files \$uri /index.html;

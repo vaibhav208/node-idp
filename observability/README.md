@@ -10,7 +10,7 @@ pnpm obs:ps | obs:logs | obs:down      # `obs:down` keeps the data volumes
 
 | Service | Address | Role |
 |---|---|---|
-| Grafana 13 | http://127.0.0.1:3001 (user `admin`, password = `GRAFANA_ADMIN_PASSWORD` in `.env`) | dashboards; datasources `Loki` and `InfluxDB` provisioned from `grafana/provisioning` |
+| Grafana 13 | http://127.0.0.1:3001/grafana/ (user `admin`, password = `GRAFANA_ADMIN_PASSWORD` in `.env`) | dashboards; datasources `Loki` and `InfluxDB` provisioned from `grafana/provisioning` |
 | Loki 3.7 | 127.0.0.1:3100 | logs, kept 7 days (`loki/loki.yaml`) |
 | Alloy v1.22 | 127.0.0.1:12345 (UI) | tails `.logs/*.log` and ships to Loki (`alloy/config.alloy`); labels `service` and `level` only |
 | Telegraf 1.40 | 127.0.0.1:4317 (OTLP/gRPC) | receives OpenTelemetry metrics, writes to InfluxDB (`telegraf/telegraf.conf`) |
@@ -21,4 +21,4 @@ pnpm obs:ps | obs:logs | obs:down      # `obs:down` keeps the data volumes
 - **Dashboard:** `IDP overview` (Grafana → Dashboards → IDP) is provisioned from `grafana/provisioning/dashboards/idp-overview.json`. Edit the JSON and run `pnpm obs:down && pnpm obs:up` (the UI copy is read-only). Metric panels show cumulative counts since the process started.
 - **Auth:** InfluxDB runs with auth on (only `/health` is open). Its token lives in `.env` and in `observability/.secrets/influxdb-admin-token.json` (git-ignored, mounted read-only into the container). Telegraf and Grafana read it from the environment.
 - **Reset:** `docker compose -f deploy/compose/compose.yaml --env-file .env --profile observability down -v` also deletes the data volumes.
-- On Linux (the hosted platform) the token file is mode 0644 inside a 0700 folder so the container user can read it. On the host, Grafana is at 127.0.0.1:3001; reach it with `bash scripts/idp-open.sh --grafana`.
+- On Linux (the hosted platform) the token file is mode 0644 inside a 0700 folder so the container user can read it. Grafana is served under `/grafana/` (`GF_SERVER_SERVE_FROM_SUB_PATH`; `GRAFANA_ROOT_URL`). On the host, Nginx proxies `<address>/grafana/` to it through the same ALB door as the UI; locally open http://127.0.0.1:3001/grafana/. Without the ALB door use `bash scripts/idp-open.sh --grafana`.
