@@ -3,6 +3,9 @@
 // here and a mismatch at runtime becomes a clear ApiError, never bad data.
 import {
   appListResponse,
+  environmentResponse,
+  moduleListResponse,
+  previewResponse,
   createAppResponse,
   errorResponse,
   healthResponse,
@@ -14,6 +17,9 @@ import {
 import type {
   AppSummary,
   CreateAppResponse,
+  EnvironmentResponse,
+  ModuleInfo,
+  PreviewResponse,
   HealthResponse,
   ReadinessResponse,
   Role,
@@ -157,4 +163,63 @@ export function createApp(name: string, zip: File): Promise<CreateAppResponse> {
     parser: createAppResponse,
     okStatuses: [201],
   });
+}
+
+/** The deploy configuration the builder edits (same shape the API validates). */
+export interface EnvironmentInput {
+  readonly server: string;
+  readonly port: number;
+  readonly memoryMb: number;
+  readonly pipeline: readonly {
+    readonly id: string;
+    readonly params?: Readonly<Record<string, string | number | boolean>>;
+  }[];
+}
+
+const envPath = (app: string, env: string) =>
+  `/apps/${encodeURIComponent(app)}/environments/${encodeURIComponent(env)}`;
+
+/** GET /pipeline/modules: what can be added to a pipeline. */
+export function listModules(signal?: AbortSignal): Promise<ModuleInfo[]> {
+  return request('/pipeline/modules', { parser: moduleListResponse, signal }).then(
+    (r) => r.modules,
+  );
+}
+
+/** GET the latest saved configuration; null if the environment doesn't exist yet. */
+export async function getEnvironment(
+  app: string,
+  env: string,
+  signal?: AbortSignal,
+): Promise<EnvironmentResponse | null> {
+  try {
+    return await request(envPath(app, env), { parser: environmentResponse, signal });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/** POST .../preview: check a configuration and see its workflow, saving nothing. */
+export function previewEnvironment(
+  app: string,
+  env: string,
+  input: EnvironmentInput,
+  signal?: AbortSignal,
+): Promise<PreviewResponse> {
+  return request(`${envPath(app, env)}/preview`, {
+    method: 'POST',
+    body: input,
+    parser: previewResponse,
+    signal,
+  });
+}
+
+/** PUT: save the configuration as the next revision. */
+export function saveEnvironment(
+  app: string,
+  env: string,
+  input: EnvironmentInput,
+): Promise<EnvironmentResponse> {
+  return request(envPath(app, env), { method: 'PUT', body: input, parser: environmentResponse });
 }

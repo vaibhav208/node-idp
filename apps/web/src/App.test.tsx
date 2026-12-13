@@ -355,3 +355,147 @@ describe('apps', () => {
     expect(screen.getByText('app.zip')).toBeDefined();
   });
 });
+
+const bodyOf = (init: RequestInit | undefined): unknown =>
+  typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined;
+
+describe('app page (pipeline builder)', () => {
+  const MODULES = [
+    ['setup-node', 'Set up Node.js', 'setup'],
+    ['install-deps', 'Install dependencies', 'install'],
+    ['test', 'Test', 'quality'],
+    ['upload-artifact', 'Upload build artifact', 'package'],
+  ].map(([id, name, stage]) => ({
+    id,
+    name,
+    description: name,
+    stage,
+    requires: [],
+    repeatable: false,
+    params: {},
+  }));
+  const notFound = () =>
+    json(404, { error: { code: 'NOT_FOUND', message: 'Environment not found', requestId: 'r' } });
+  const SPEC = {
+    server: 'web-1',
+    port: 3001,
+    memoryMb: 128,
+    deployPath: '/var/www/idp/hello',
+    modulesRef: 'modules-v0.2.0',
+    pipeline: [
+      { id: 'setup-node', params: {} },
+      { id: 'upload-artifact', params: {} },
+    ],
+  };
+
+  function open(user: object, routes: Record<string, Handler> = {}) {
+    const stub = stubApi(user, {
+      'GET /api/pipeline/modules': () => json(200, { modules: MODULES }),
+      'GET /api/apps/hello/environments/dev': notFound,
+      ...routes,
+    });
+    renderAt('/apps/hello');
+    return stub;
+  }
+  const typeServer = (value: string) => {
+    fireEvent.change(screen.getByPlaceholderText('web-1'), { target: { value } });
+  };
+
+  it('starts from the default pipeline and previews it live once a server is named', async () => {
+    const bodies: unknown[] = [];
+    open(ADMIN, {
+      'POST /api/apps/hello/environments/dev/preview': (init) => {
+        bodies.push(bodyOf(init));
+        return json(200, { valid: true, problems: [], spec: SPEC, workflow: 'name: deploy\n' });
+      },
+    });
+    expect(await screen.findByText('1. Set up Node.js')).toBeDefined();
+    expect(screen.getByText('4. Upload build artifact')).toBeDefined();
+    expect(
+      screen.getByText('Enter a valid environment name and server name to check the pipeline.'),
+    ).toBeDefined();
+
+    typeServer('web-1');
+    expect(await screen.findByText('The pipeline is valid.')).toBeDefined();
+    expect(bodies.at(-1)).toMatchObject({
+      server: 'web-1',
+      port: 3001,
+      memoryMb: 256,
+      pipeline: [
+        { id: 'setup-node' },
+        { id: 'install-deps' },
+        { id: 'test' },
+        { id: 'upload-artifact' },
+      ],
+    });
+    expect(screen.getByText(/name: deploy/)).toBeDefined();
+  });
+
+  it('shows the problems the API reports and keeps Save disabled', async () => {
+    open(ADMIN, {
+      'POST /api/apps/hello/environments/dev/preview': () =>
+        json(200, { valid: false, problems: ['lint: needs "install-deps" in the pipeline'] }),
+    });
+    await screen.findByText('1. Set up Node.js');
+    typeServer('web-1');
+    expect((await screen.findByRole('alert')).textContent).toContain('needs "install-deps"');
+    expect(screen.getByRole('button', { name: 'Save revision' })).toHaveProperty('disabled', true);
+  });
+
+  it('saves a revision and says which one', async () => {
+    let saved: unknown;
+    open(ADMIN, {
+      'POST /api/apps/hello/environments/dev/preview': () =>
+        json(200, { valid: true, problems: [], spec: SPEC, workflow: 'w' }),
+      'PUT /api/apps/hello/environments/dev': (init) => {
+        saved = bodyOf(init);
+        return json(200, { environment: 'dev', revision: 4, spec: SPEC, workflow: 'w' });
+      },
+    });
+    await screen.findByText('1. Set up Node.js');
+    typeServer('web-1');
+    await screen.findByText('The pipeline is valid.');
+    fireEvent.click(screen.getByRole('button', { name: 'Save revision' }));
+    expect(await screen.findByText('Saved as revision 4.')).toBeDefined();
+    expect(saved).toMatchObject({
+      server: 'web-1',
+      pipeline: [
+        { id: 'setup-node' },
+        { id: 'install-deps' },
+        { id: 'test' },
+        { id: 'upload-artifact' },
+      ],
+    });
+  });
+
+  it('loads the saved configuration into the form', async () => {
+    open(ADMIN, {
+      'GET /api/apps/hello/environments/dev': () =>
+        json(200, { environment: 'dev', revision: 2, spec: SPEC, workflow: 'w' }),
+      'POST /api/apps/hello/environments/dev/preview': () =>
+        json(200, { valid: true, problems: [], spec: SPEC, workflow: 'w' }),
+    });
+    expect(await screen.findByText('Current revision: 2')).toBeDefined();
+    expect(screen.getByPlaceholderText<HTMLInputElement>('web-1').value).toBe('web-1');
+    expect(screen.queryByText('3. Test')).toBeNull();
+    expect(screen.getByText('2. Upload build artifact')).toBeDefined();
+  });
+
+  it('lets a viewer look but not change or save', async () => {
+    open(VIEWER, {
+      'GET /api/apps/hello/environments/dev': () =>
+        json(200, { environment: 'dev', revision: 2, spec: SPEC, workflow: 'w' }),
+      'POST /api/apps/hello/environments/dev/preview': () =>
+        json(200, { valid: true, problems: [], spec: SPEC, workflow: 'w' }),
+    });
+    expect(await screen.findByText('Viewers can look but not save.')).toBeDefined();
+    await screen.findByText('1. Set up Node.js');
+    // Wait until the check passes, so Save is disabled only because of the role.
+    await screen.findByText('The pipeline is valid.');
+    expect(screen.getByRole('button', { name: 'Save revision' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Remove Set up Node.js' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+  });
+});

@@ -57,7 +57,11 @@ export function AppsPage() {
           <tbody>
             {apps.map((app) => (
               <tr key={app.name} className="border-t border-slate-200">
-                <td className="px-4 py-2 font-medium">{app.name}</td>
+                <td className="px-4 py-2 font-medium">
+                  <Link to={`/apps/${app.name}`} className="text-teal-700 underline">
+                    {app.name}
+                  </Link>
+                </td>
                 <td className="px-4 py-2">
                   <a
                     href={app.repositoryUrl}

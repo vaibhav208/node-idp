@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router';
 
 import { AuthProvider, RequireAuth, RequireRole } from './auth/AuthContext.tsx';
 import { Shell } from './layout/Shell.tsx';
+import { AppPage } from './pages/AppPage.tsx';
 import { AppsPage } from './pages/AppsPage.tsx';
 import { DashboardPage } from './pages/DashboardPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
@@ -27,6 +28,7 @@ export function App() {
                 </RequireRole>
               }
             />
+            <Route path="apps/:name" element={<AppPage />} />
             <Route path="servers" element={<ServersPage />} />
             <Route
               path="users"
