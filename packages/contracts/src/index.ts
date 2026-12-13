@@ -25,6 +25,8 @@ export {
   environmentParams,
   environmentResponse,
   environmentSpec,
+  applyRunResponse,
+  applyStep,
   createServerRequest,
   INSTANCE_TYPES,
   moduleInfo,
@@ -38,6 +40,7 @@ export {
   serverSummary,
 } from './deploy.ts';
 export type {
+  ApplyRun,
   EnvironmentResponse,
   EnvironmentSpec,
   ModuleInfo,

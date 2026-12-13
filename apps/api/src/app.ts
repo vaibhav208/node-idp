@@ -8,6 +8,8 @@ import type { Meter } from '@idp/telemetry';
 import Fastify, { LogController } from 'fastify';
 import { createAppRoutes } from './apps/routes.ts';
 import type { AppRoutesOptions } from './apps/routes.ts';
+import { createApplyRoutes } from './apply/routes.ts';
+import type { ApplyRoutesOptions } from './apply/routes.ts';
 import { createAuth } from './auth/routes.ts';
 import { createServerRoutes } from './servers/routes.ts';
 import type { ServerRoutesOptions } from './servers/routes.ts';
@@ -31,6 +33,8 @@ export interface AppOptions {
   readonly meter?: Meter;
   /** Creating apps from ZIP uploads. */
   readonly apps?: Omit<AppRoutesOptions, 'requireDeveloper' | 'requireViewer'>;
+  /** Apply: create access and routes, push the workflow (admins). */
+  readonly apply?: Omit<ApplyRoutesOptions, 'requireAdmin' | 'requireViewer'>;
   /** Creating and deleting servers (admins). */
   readonly servers?: Omit<ServerRoutesOptions, 'requireAdmin'>;
   /** Deploy settings per environment (needs the pipeline catalogue). */
@@ -110,6 +114,15 @@ export function buildApp(options: AppOptions) {
   app.addHook('onRequest', auth.sameOriginOnly);
   void app.register(fastifyCookie, { secret: auth.cookieSecret });
   void app.register(auth.plugin);
+  if (options.apply) {
+    void app.register(
+      createApplyRoutes({
+        ...options.apply,
+        requireAdmin: auth.requireRole('admin'),
+        requireViewer: auth.requireRole('viewer'),
+      }),
+    );
+  }
   if (options.servers) {
     void app.register(
       createServerRoutes({ ...options.servers, requireAdmin: auth.requireRole('admin') }),

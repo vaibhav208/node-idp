@@ -37,6 +37,8 @@ import { createTerraformRunner } from '@idp/provider-terraform';
 import { startTelemetry } from '@idp/telemetry';
 import packageJson from '../package.json' with { type: 'json' };
 import { buildApp } from './app.ts';
+import { createApplyService } from './apply/service.ts';
+import { createPrismaApplyStore } from './apply/prisma-store.ts';
 import { createPrismaAppStore } from './apps/prisma-store.ts';
 import { createServerService } from './servers/service.ts';
 import { createPrismaServerStore } from './servers/prisma-store.ts';
@@ -148,19 +150,30 @@ async function main(): Promise<void> {
   }
   // Server management needs the AWS account and region (the AWS keys themselves stay with tf.sh).
   let servers;
+  let apply;
   const { AWS_ACCOUNT_ID: awsAccountId, AWS_REGION: awsRegion } = config.aws;
   if (awsAccountId !== undefined && awsRegion !== undefined) {
     const store = createPrismaServerStore(prisma, { awsAccountId, region: awsRegion });
     const interrupted = await store.failInterrupted();
     if (interrupted > 0) logger.warn({ interrupted }, 'marked interrupted server work as failed');
-    servers = {
-      store,
-      service: createServerService({
-        store,
-        runner: createTerraformRunner({ repoRoot: REPO_ROOT, logger }),
-        logger,
-      }),
-    };
+    const runner = createTerraformRunner({ repoRoot: REPO_ROOT, logger });
+    servers = { store, service: createServerService({ store, runner, logger }) };
+    // Apply needs the repo host (GitHub App), the runner and where the modules live.
+    if (apps && platformRepo !== undefined) {
+      const prefix = config.app.IDP_NAME_PREFIX;
+      apply = {
+        service: createApplyService({
+          store: createPrismaApplyStore(prisma),
+          runner,
+          host: apps.host,
+          logger,
+          region: awsRegion,
+          artifactsBucket: `${prefix}-artifacts-${awsAccountId}-${awsRegion}`,
+          documentPrefix: prefix.toUpperCase(),
+          platformRepo,
+        }),
+      };
+    }
   } else {
     logger.warn('AWS_ACCOUNT_ID or AWS_REGION not set: creating servers is disabled');
   }
@@ -171,6 +184,7 @@ async function main(): Promise<void> {
     ...(apps ? { apps } : {}),
     ...(deploy ? { deploy } : {}),
     ...(servers ? { servers } : {}),
+    ...(apply ? { apply } : {}),
     checkDatabase: async () => {
       await prisma.$queryRaw`SELECT 1`;
     },

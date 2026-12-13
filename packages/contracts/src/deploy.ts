@@ -102,3 +102,20 @@ export const createServerRequest = z.object({
   instanceType: z.enum(INSTANCE_TYPES).default('t3.micro'),
 });
 export const serverNameParams = z.object({ name: serverName });
+
+export const applyStep = z.object({
+  id: z.string(),
+  title: z.string(),
+  status: z.enum(['pending', 'running', 'done', 'failed', 'skipped']),
+  detail: z.string().optional(),
+});
+/** Progress of one Apply (kept in the API's memory; a restart forgets finished runs). */
+export const applyRunResponse = z.object({
+  state: z.enum(['running', 'succeeded', 'failed']),
+  startedAt: z.iso.datetime(),
+  steps: z.array(applyStep),
+  /** Where the pipeline run can be watched. */
+  actionsUrl: z.url().optional(),
+  error: z.string().optional(),
+});
+export type ApplyRun = z.infer<typeof applyRunResponse>;
